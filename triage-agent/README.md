@@ -10,6 +10,7 @@ It's a personal project. The goal is an AI agent that pulls together chat histor
 - `GET /triages` lists stored triages, oldest first. With `DATABASE_URL` set they're kept in Postgres and survive restarts; without it they're held in memory.
 - `GET /healthz` returns `200 {"status": "ok"}` while the process is serving.
 - The summary comes from a **stub model**, a deterministic stand-in for an LLM. It fills in fields from the alert and from any context sources. No context sources are connected yet.
+- The demo `checkout` service logs each failure as JSON, and with the `logs` profile those lines are searchable in Elasticsearch and Kibana. The agent doesn't query them yet.
 - Every model's output is checked for the four summary fields before it's returned. A context source that fails is listed in `sources_missing` instead of failing the triage.
 
 Apart from the Postgres driver ([psycopg](https://www.psycopg.org/psycopg3/)), it uses only the Python standard library. The agent creates its table on start ([`schema.sql`](triage_agent/schema.sql)); the full triage is stored as JSONB next to the columns worth filtering on.
@@ -103,6 +104,30 @@ docker compose down -v
 ```
 
 The rule's windows are seconds rather than minutes so the demo is quick. Inside the network, services reach each other by name, for example `http://agent:8080/healthz`.
+
+### Logs in Elasticsearch and Kibana
+
+Each failed checkout writes one JSON log line with a made-up cause in `error.type`. Some causes are more common than others, so there is always a clear top error. Elasticsearch, Kibana and Filebeat collect those lines. They sit behind the `logs` [profile](https://docs.docker.com/compose/how-tos/profiles/) because Elasticsearch and Kibana need about 2 GB of memory between them:
+
+| Service | Port | What it is |
+| --- | --- | --- |
+| `elasticsearch` | 9200 (localhost only) | Stores the log events on the named volume `esdata`. Single node, heap capped at 512 MB. |
+| `kibana` | 5601 (localhost only) | Search the logs in Discover with the data view `filebeat-*`. |
+| `filebeat` | none | Finds the `checkout` container through the Docker socket and ships its log lines ([`logging/filebeat.yml`](logging/filebeat.yml)). |
+
+```sh
+docker compose --profile logs up -d --build --wait
+curl -X POST 'localhost:8081/admin/fail-rate?rate=0.8'   # break checkout for a minute
+curl -X POST 'localhost:8081/admin/fail-rate?rate=0'
+curl -s localhost:9200/filebeat-*/_search -H 'Content-Type: application/json' -d '{
+  "size": 0,
+  "query": {"term": {"service.name": "checkout"}},
+  "aggs": {"top_errors": {"terms": {"field": "error.type"}}}
+}'                                                         # failures counted by cause
+docker compose --profile logs down -v
+```
+
+Security is turned off in Elasticsearch so the demo needs no certificates or passwords, and both ports are bound to localhost. That is only acceptable on a laptop. The disk-usage check is also off, because it stops a single-node demo once the disk is 90% full.
 
 ## Image registry
 

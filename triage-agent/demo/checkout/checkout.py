@@ -4,16 +4,44 @@ GET  /checkout              answers 200, or 500 for a share of requests set by t
 GET  /metrics               request counts in Prometheus text format
 GET  /healthz               200 while the process is serving
 POST /admin/fail-rate?rate= sets the share of /checkout requests that fail, 0.0 to 1.0
+
+Each failed checkout writes one JSON line to stdout naming a made-up cause, so the
+log pipeline has real errors to count. Some causes are more common than others.
 """
 
 import json
 import os
 import random
 import signal
+import sys
 import threading
 from collections import Counter
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
+
+# Made-up failure causes and how often each one happens, so "top errors" has a clear winner.
+FAILURES = [
+    ("PaymentGatewayTimeout", "payment gateway did not answer within 5s", 6),
+    ("InventoryUnavailable", "inventory service returned 503", 3),
+    ("OrdersDbConnectionReset", "connection to the orders database was reset", 1),
+]
+
+
+def log_failure(out=None) -> str:
+    """Pick a failure cause, write it as one JSON log line, and return its type."""
+    # Picks a made-up cause for the demo; not used for anything security-related.
+    error_type, message, _ = random.choices(FAILURES, weights=[w for *_, w in FAILURES])[0]  # noqa: S311
+    record = {
+        "time": datetime.now(UTC).isoformat(timespec="milliseconds"),
+        "level": "error",
+        # Field names follow the Elastic Common Schema, so they fit Filebeat's index mapping.
+        "service": {"name": "checkout"},
+        "message": message,
+        "error": {"type": error_type},
+    }
+    print(json.dumps(record), file=out or sys.stdout, flush=True)
+    return error_type
 
 
 class State:
@@ -54,6 +82,8 @@ def make_server(port: int, state: State) -> ThreadingHTTPServer:
                 # Picks which requests fail; not used for anything security-related.
                 failed = random.random() < state.fail_rate  # noqa: S311
                 code = 500 if failed else 200
+                if failed:
+                    log_failure()
                 state.record(path, code)
                 self._send(code, {"order": "failed" if failed else "placed"})
             else:

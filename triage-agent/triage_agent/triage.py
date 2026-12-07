@@ -18,6 +18,7 @@ class Triage:
     sources_missing: list
     model: str
     created_at: str
+    log_search_url: str | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -50,5 +51,6 @@ def triage(alert: Alert, model: Model, sources: dict | None = None) -> Triage:
         sources_missing=missing,
         model=model.name,
         created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        log_search_url=context.get("log_search_url"),
         **summary,
     )

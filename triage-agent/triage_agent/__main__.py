@@ -3,6 +3,7 @@ import signal
 import sys
 import threading
 
+from .logs import ElasticsearchLogs
 from .model import StubModel
 from .server import make_server
 from .store import MemoryStore, PostgresStore, Store
@@ -17,10 +18,19 @@ def make_store() -> tuple[Store, str]:
     return store, "postgres"
 
 
+def make_sources() -> dict:
+    """Context sources, each turned on by its own setting."""
+    sources = {}
+    if es_url := os.environ.get("ELASTICSEARCH_URL"):
+        sources["logs"] = ElasticsearchLogs(es_url, kibana_url=os.environ.get("KIBANA_URL"))
+    return sources
+
+
 def main() -> int:
     port = int(os.environ.get("PORT", "8080"))
     store, store_name = make_store()
-    server = make_server(port, StubModel(), store)
+    sources = make_sources()
+    server = make_server(port, StubModel(), store, sources)
 
     # Containers stop with SIGTERM. Finish in-flight requests instead of being killed.
     def shutdown(signum, _frame):
@@ -30,7 +40,11 @@ def main() -> int:
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)
 
-    print(f"triage-agent listening on :{port} (model: stub, store: {store_name})", flush=True)
+    print(
+        f"triage-agent listening on :{port} (model: stub, store: {store_name}, "
+        f"sources: {', '.join(sources) or 'none'})",
+        flush=True,
+    )
     server.serve_forever()
     server.server_close()
     return 0

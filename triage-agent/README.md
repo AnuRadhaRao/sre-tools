@@ -9,8 +9,9 @@ It's a personal project. The goal is an AI agent that pulls together chat histor
 - `POST /webhook/alertmanager` accepts an [Alertmanager webhook](https://prometheus.io/docs/alerting/latest/configuration/#webhook_config) body, triages each firing alert, and returns the results. Resolved alerts are skipped.
 - `GET /triages` lists stored triages, oldest first. With `DATABASE_URL` set they're kept in Postgres and survive restarts; without it they're held in memory.
 - `GET /healthz` returns `200 {"status": "ok"}` while the process is serving.
-- The summary comes from a **stub model**, a deterministic stand-in for an LLM. It fills in fields from the alert and from any context sources. No context sources are connected yet.
-- The demo `checkout` service logs each failure as JSON, and with the `logs` profile those lines are searchable in Elasticsearch and Kibana. The agent doesn't query them yet.
+- The summary comes from a **stub model**, a deterministic stand-in for an LLM. It fills in fields from the alert and from any context sources, and uses the most common error as the likely cause.
+- **Logs source:** with `ELASTICSEARCH_URL` set, the agent counts the last 15 minutes of errors for the alert's `service` label in Elasticsearch ([`logs.py`](triage_agent/logs.py)). It adds the top 3 to the triage, plus a Kibana link to the same search when `KIBANA_URL` is set. If Elasticsearch can't be reached, the triage still goes ahead and lists `logs` in `sources_missing`.
+- The demo `checkout` service logs each failure as JSON, and with the `logs` profile those lines are searchable in Elasticsearch and Kibana.
 - Every model's output is checked for the four summary fields before it's returned. A context source that fails is listed in `sources_missing` instead of failing the triage.
 
 Apart from the Postgres driver ([psycopg](https://www.psycopg.org/psycopg3/)), it uses only the Python standard library. The agent creates its table on start ([`schema.sql`](triage_agent/schema.sql)); the full triage is stored as JSONB next to the columns worth filtering on.
@@ -126,6 +127,19 @@ curl -s localhost:9200/filebeat-*/_search -H 'Content-Type: application/json' -d
 }'                                                         # failures counted by cause
 docker compose --profile logs down -v
 ```
+
+With the `logs` profile running, a triage of `CheckoutHigh5xxRate` names the real top errors:
+
+```json
+"top_errors": [
+  "PaymentGatewayTimeout: payment gateway did not answer within 5s (107 in the last 15m)",
+  "InventoryUnavailable: inventory service returned 503 (57 in the last 15m)",
+  "OrdersDbConnectionReset: connection to the orders database was reset (13 in the last 15m)"
+],
+"log_search_url": "http://localhost:5601/app/discover#/?..."
+```
+
+Without the profile, the agent still triages the alert and reports `"sources_missing": ["logs"]`. The Kibana link opens Discover with the same filter. On a fresh Kibana, create the `filebeat-*` data view once first.
 
 Security is turned off in Elasticsearch so the demo needs no certificates or passwords, and both ports are bound to localhost. That is only acceptable on a laptop. The disk-usage check is also off, because it stops a single-node demo once the disk is 90% full.
 

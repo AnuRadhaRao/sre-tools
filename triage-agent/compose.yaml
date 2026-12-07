@@ -15,6 +15,10 @@ services:
     image: triage-agent:dev
     environment:
       DATABASE_URL: postgresql://triage:${POSTGRES_PASSWORD:?copy .env.example to .env}@postgres:5432/triage
+      # Top errors come from Elasticsearch, which only runs with `--profile logs`.
+      # Without it the search fails fast and the triage lists "logs" as missing.
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      KIBANA_URL: http://localhost:5601
     ports:
       - "8080:8080"
     depends_on:

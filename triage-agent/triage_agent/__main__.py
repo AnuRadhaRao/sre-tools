@@ -5,6 +5,7 @@ import threading
 
 from .logs import ElasticsearchLogs
 from .model import StubModel
+from .runbooks import Runbooks
 from .server import make_server
 from .store import MemoryStore, PostgresStore, Store
 
@@ -23,6 +24,8 @@ def make_sources() -> dict:
     sources = {}
     if es_url := os.environ.get("ELASTICSEARCH_URL"):
         sources["logs"] = ElasticsearchLogs(es_url, kibana_url=os.environ.get("KIBANA_URL"))
+    if runbooks_url := os.environ.get("RUNBOOKS_URL"):
+        sources["runbook"] = Runbooks(runbooks_url)
     return sources
 
 

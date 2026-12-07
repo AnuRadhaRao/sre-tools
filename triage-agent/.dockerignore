@@ -3,6 +3,8 @@
 !triage_agent/
 !tests/
 !examples/
+# The test stage checks that the real runbooks parse; the runtime image doesn't copy them.
+!runbooks/pages/
 !pytest.ini
 !requirements.txt
 !requirements-dev.txt

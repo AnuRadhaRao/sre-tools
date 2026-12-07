@@ -13,7 +13,8 @@ It's a personal project. The goal is an AI agent that pulls together chat histor
 - **Logs source:** with `ELASTICSEARCH_URL` set, the agent counts the last 15 minutes of errors for the alert's `service` label in Elasticsearch ([`logs.py`](triage_agent/logs.py)). It adds the top 3 to the triage, plus a Kibana link to the same search when `KIBANA_URL` is set. If Elasticsearch can't be reached, the triage still goes ahead and lists `logs` in `sources_missing`.
 - The demo `checkout` service logs each failure as JSON, and with the `logs` profile those lines are searchable in Elasticsearch and Kibana.
 - Every model's output is checked for the four summary fields before it's returned. A context source that fails is listed in `sources_missing` instead of failing the triage.
-- An nginx container serves the runbooks in [`runbooks/pages`](runbooks/pages) as Markdown, at the address each alert's `runbook_url` points to. The agent doesn't read them yet.
+- An nginx container serves the runbooks in [`runbooks/pages`](runbooks/pages) as Markdown, at the address each alert's `runbook_url` points to.
+- **Runbook source:** with `RUNBOOKS_URL` set, the agent fetches the alert's `runbook_url` and puts the numbered items under its `## Steps` heading into `runbook_steps` ([`runbooks.py`](triage_agent/runbooks.py)). The URL comes from whoever posts the alert, so only URLs under `RUNBOOKS_URL` are fetched; any other URL, or a runbook that can't be read, lists `runbook` in `sources_missing`.
 
 Apart from the Postgres driver ([psycopg](https://www.psycopg.org/psycopg3/)), it uses only the Python standard library. The agent creates its table on start ([`schema.sql`](triage_agent/schema.sql)); the full triage is stored as JSONB next to the columns worth filtering on.
 
@@ -99,7 +100,7 @@ curl -s localhost:8080/triages
 docker compose down -v                                 # -v also deletes the pgdata volume
 ```
 
-[`scripts/smoke-test.sh`](scripts/smoke-test.sh) runs the same check end to end against a fresh stack. It breaks `checkout`, waits up to 3 minutes for the triage, restarts the agent and checks that the triage came back from Postgres:
+[`scripts/smoke-test.sh`](scripts/smoke-test.sh) runs the same check end to end against a fresh stack. It breaks `checkout`, waits up to 3 minutes for the triage, checks that it carries the runbook's steps, then restarts the agent and checks that the triage came back from Postgres:
 
 ```sh
 docker compose up -d --build --wait && scripts/smoke-test.sh

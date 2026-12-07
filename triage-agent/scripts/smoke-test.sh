@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
 # End-to-end check of the running Compose stack. It breaks checkout, waits for
 # the alert to travel Prometheus -> Alertmanager -> agent, then restarts the
-# agent and checks the triage is still there, so it came from Postgres.
+# agent and checks the triage is still there, so it came from Postgres. It also
+# checks the triage carries the steps from the alert's runbook.
 #
 # Run it against a fresh stack:
 #   docker compose up -d --build --wait && scripts/smoke-test.sh
@@ -48,6 +49,14 @@ trap 'curl -fsS -X POST "$CHECKOUT/admin/fail-rate?rate=0" >/dev/null || true' E
 echo "Waiting up to ${TIMEOUT}s for the agent to triage $ALERT"
 elapsed=$(wait_for_triage)
 echo "ok: triage stored after ${elapsed}s"
+
+# The alert links http://runbooks/checkout-5xx.md, so its steps must be in the triage.
+steps=$(find_triage | python3 -c 'import json, sys; print(len(json.load(sys.stdin)["runbook_steps"]))')
+if [ "$steps" -eq 0 ]; then
+  echo "FAIL: the triage has no runbook steps" >&2
+  exit 1
+fi
+echo "ok: triage has $steps runbook steps"
 
 echo "Restarting the agent: the triage must come back from Postgres"
 docker compose restart agent >/dev/null 2>&1

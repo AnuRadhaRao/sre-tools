@@ -19,10 +19,14 @@ services:
       # Without it the search fails fast and the triage lists "logs" as missing.
       ELASTICSEARCH_URL: http://elasticsearch:9200
       KIBANA_URL: http://localhost:5601
+      # Runbook steps are read only from URLs under this address.
+      RUNBOOKS_URL: http://runbooks/
     ports:
       - "8080:8080"
     depends_on:
       postgres:
+        condition: service_healthy
+      runbooks:
         condition: service_healthy
     restart: unless-stopped
 

@@ -13,6 +13,7 @@ It's a personal project. The goal is an AI agent that pulls together chat histor
 - **Logs source:** with `ELASTICSEARCH_URL` set, the agent counts the last 15 minutes of errors for the alert's `service` label in Elasticsearch ([`logs.py`](triage_agent/logs.py)). It adds the top 3 to the triage, plus a Kibana link to the same search when `KIBANA_URL` is set. If Elasticsearch can't be reached, the triage still goes ahead and lists `logs` in `sources_missing`.
 - The demo `checkout` service logs each failure as JSON, and with the `logs` profile those lines are searchable in Elasticsearch and Kibana.
 - Every model's output is checked for the four summary fields before it's returned. A context source that fails is listed in `sources_missing` instead of failing the triage.
+- An nginx container serves the runbooks in [`runbooks/pages`](runbooks/pages) as Markdown, at the address each alert's `runbook_url` points to. The agent doesn't read them yet.
 
 Apart from the Postgres driver ([psycopg](https://www.psycopg.org/psycopg3/)), it uses only the Python standard library. The agent creates its table on start ([`schema.sql`](triage_agent/schema.sql)); the full triage is stored as JSONB next to the columns worth filtering on.
 
@@ -79,6 +80,7 @@ loadgen ──> checkout <── scrape ── prometheus ──> alertmanager �
 | `alertmanager` | 9093 | Sends every alert to the agent's webhook ([`monitoring/alertmanager.yml`](monitoring/alertmanager.yml)). |
 | `postgres` | none | Stores triages on the named volume `pgdata`. Not published to the host. |
 | `adminer` | 8082 | Web UI for the database. Log in with server `postgres`, user `triage` and the password from `.env`. |
+| `runbooks` | 8083 (localhost only) | nginx serving the runbooks in [`runbooks/pages`](runbooks/pages), read-only, at `http://runbooks/<name>.md` inside the network ([`runbooks/nginx.conf`](runbooks/nginx.conf)). |
 
 Startup is ordered by health, not just by start: the agent and Adminer wait for Postgres, Alertmanager waits for the agent, and Prometheus and `loadgen` wait for `checkout`. The agent and `checkout` images use the same pattern: tests gate the build, the runtime is Alpine, and the app runs as a non-root user with a health check. Third-party images are pinned by version and digest.
 
@@ -104,7 +106,7 @@ docker compose up -d --build --wait && scripts/smoke-test.sh
 docker compose down -v
 ```
 
-The rule's windows are seconds rather than minutes so the demo is quick. Inside the network, services reach each other by name, for example `http://agent:8080/healthz`.
+The rule's windows are seconds rather than minutes so the demo is quick. Inside the network, services reach each other by name, for example `http://agent:8080/healthz`. That is also how the alert's `runbook_url`, `http://runbooks/checkout-5xx.md`, resolves; from the host, the same runbook is at `localhost:8083/checkout-5xx.md`.
 
 ### Logs in Elasticsearch and Kibana
 

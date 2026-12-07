@@ -1,0 +1,29 @@
+# Ships the checkout container's JSON log lines to Elasticsearch.
+# Filebeat watches Docker for containers from the `checkout` Compose service and
+# reads their log files; each line's JSON becomes fields on the event, so
+# `error.type` can be counted in Elasticsearch and Kibana.
+filebeat.autodiscover:
+  providers:
+    - type: docker
+      templates:
+        - condition:
+            equals:
+              docker.container.labels.com.docker.compose.service: checkout
+          config:
+            - type: filestream
+              id: checkout-${data.docker.container.id}
+              paths:
+                - /var/lib/docker/containers/${data.docker.container.id}/*.log
+              parsers:
+                - container: ~
+                - ndjson:
+                    target: ""
+                    overwrite_keys: true
+                    ignore_decoding_error: true
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+
+# Filebeat's own logs go to stderr, so `docker compose logs filebeat` shows them.
+logging.to_stderr: true
+logging.level: warning

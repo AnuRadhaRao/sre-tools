@@ -1,3 +1,4 @@
+import io
 import json
 import threading
 import urllib.error
@@ -5,7 +6,7 @@ import urllib.request
 
 import pytest
 
-from checkout import State, make_server
+from checkout import FAILURES, State, log_failure, make_server
 
 
 @pytest.fixture
@@ -57,3 +58,28 @@ def test_metrics_count_requests_by_code(app):
     assert 'http_requests_total{path="/checkout",code="200"} 1' in body
     assert 'http_requests_total{path="/checkout",code="500"} 1' in body
     assert "checkout_fail_rate 1.0" in body
+
+
+def test_failed_checkout_logs_one_json_line_per_failure(app, capsys):
+    url, _ = app
+    call(f"{url}/admin/fail-rate?rate=1", "POST")
+    for _ in range(3):
+        call(f"{url}/checkout")
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 3
+    record = json.loads(lines[0])
+    assert record["level"] == "error"
+    assert record["service"] == {"name": "checkout"}
+    assert record["error"]["type"] in {name for name, *_ in FAILURES}
+
+
+def test_healthy_checkout_logs_nothing(app, capsys):
+    url, _ = app
+    call(f"{url}/checkout")
+    assert capsys.readouterr().out == ""
+
+
+def test_most_common_failure_is_the_payment_gateway():
+    out = io.StringIO()
+    types = [log_failure(out) for _ in range(500)]
+    assert max(set(types), key=types.count) == "PaymentGatewayTimeout"

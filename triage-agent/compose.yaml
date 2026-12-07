@@ -107,9 +107,74 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Logs, behind the `logs` profile because Elasticsearch and Kibana need about
+  # 2 GB of memory: `docker compose --profile logs up -d --wait`.
+  # Security is off so the demo needs no certificates or passwords. That is fine
+  # on a laptop and never acceptable anywhere else; the port is bound to localhost.
+  elasticsearch:
+    image: elasticsearch:9.5.5@sha256:6f11b295d5099c18b8774d280a82725d1184d0d5cb08373b12785ce7cd7a9bfb
+    profiles: [logs]
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      # Elasticsearch stops placing data once the disk is 90% full, which is common
+      # on a laptop. For a throwaway single-node demo, ignore disk usage instead.
+      cluster.routing.allocation.disk.threshold_enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    mem_limit: 1g
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+    ports:
+      - "127.0.0.1:9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s'"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  # Search the logs at http://localhost:5601 (Discover, data view `filebeat-*`).
+  kibana:
+    image: kibana:9.5.5@sha256:f67c3e6ceba314e149e5eeb9b700eb076e27084d11671454858e3c0019af486b
+    profiles: [logs]
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+    mem_limit: 1g
+    ports:
+      - "127.0.0.1:5601:5601"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:5601/api/status | grep -q available"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 60s
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Runs as root and reads the Docker socket and log files (read-only) to find
+  # the checkout container's logs. That access is why it only runs with the profile.
+  filebeat:
+    image: elastic/filebeat:9.5.5@sha256:4b2042fcbeb781800bc7271d400f764bb7d670310dfd4fe03ade53d6c7ab78aa
+    profiles: [logs]
+    user: root
+    # The config is mounted from the repo, so its owner is whoever cloned it.
+    command: ["filebeat", "-e", "--strict.perms=false"]
+    volumes:
+      - ./logging/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
-  # Named volume: survives `docker compose down`; `down -v` deletes it.
+  # Named volumes: survive `docker compose down`; `down -v` deletes them.
   pgdata:
+  esdata:
 
 networks:
   default:

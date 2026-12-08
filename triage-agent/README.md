@@ -174,7 +174,7 @@ TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:15432/postgres pytest
 docker rm -f pg-test
 ```
 
-In CI, [`.github/workflows/triage-agent.yaml`](../.github/workflows/triage-agent.yaml) runs on every change under `triage-agent/`:
+In CI, [`.github/workflows/triage-agent.yaml`](../.github/workflows/triage-agent.yaml) runs the following on every change under `triage-agent/` other than README files. Its **CI passed** job is the check `main` requires before a merge (see the [repo README](../README.md#merging-to-main)):
 
 - It builds both images with Buildx, with layers cached per image in the GitHub Actions cache. Each Dockerfile's test stage runs the unit tests, so a failing test fails the build.
 - It scans each image with [Trivy](https://trivy.dev) and fails if there is a HIGH or CRITICAL vulnerability that already has a fix, in Alpine packages or Python libraries.

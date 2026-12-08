@@ -23,4 +23,4 @@ select = [
 
 [tool.ruff.lint.isort]
 # The demo modules are imported by their own tests as top-level modules.
-known-first-party = ["triage_agent", "checkout", "loadgen"]
+known-first-party = ["triage_agent", "checkout", "loadgen", "mock_sources"]

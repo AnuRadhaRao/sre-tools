@@ -1,0 +1,16 @@
+{
+  "chat": [
+    {"service": "checkout", "channel": "#checkout-oncall", "author": "sam", "minutes_ago": 4, "text": "Seeing payment timeouts on checkout again, anyone else?"},
+    {"service": "checkout", "channel": "#checkout-oncall", "author": "priya", "minutes_ago": 3, "text": "Payment gateway status page shows degraded performance in us-east."},
+    {"service": "checkout", "channel": "#support", "author": "lee", "minutes_ago": 2, "text": "Customers reporting failed orders at the payment step."},
+    {"service": "checkout", "channel": "#checkout-oncall", "author": "sam", "minutes_ago": 95, "text": "Deployed checkout v1.4.2, release notes in the tracker."},
+    {"service": "inventory", "channel": "#inventory", "author": "jo", "minutes_ago": 10, "text": "Reindexing the warehouse table tonight."}
+  ],
+  "tickets": [
+    {"service": "checkout", "id": "SUP-1042", "title": "Order failed at payment, card was charged", "status": "open", "minutes_ago": 3},
+    {"service": "checkout", "id": "SUP-1041", "title": "Checkout spinner never finishes", "status": "open", "minutes_ago": 5},
+    {"service": "checkout", "id": "SUP-1039", "title": "Payment declined but bank shows no attempt", "status": "open", "minutes_ago": 8},
+    {"service": "checkout", "id": "SUP-0998", "title": "Discount code not applied", "status": "closed", "minutes_ago": 1440},
+    {"service": "inventory", "id": "SUP-1040", "title": "Item shows in stock but can't be added to cart", "status": "open", "minutes_ago": 12}
+  ]
+}

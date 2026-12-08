@@ -79,6 +79,15 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Stand-in for the team chat and the customer ticket system, with made-up data
+  # (demo/mock-sources/seed.json). http://localhost:8084/chat?service=checkout
+  mock-sources:
+    build: demo/mock-sources
+    image: triage-mock-sources:dev
+    ports:
+      - "127.0.0.1:8084:8080"
+    restart: unless-stopped
+
   # Runbooks for the alerts, served as Markdown at http://runbooks/<name>.md, the
   # address in each alert's runbook_url. Browse them at http://localhost:8083.
   runbooks:

@@ -1,30 +1,67 @@
-name: triage-agent
+name: CI
 
-# Builds both triage-agent images, runs the database tests and an end-to-end
-# smoke test of the Compose stack whenever triage-agent/ or this workflow
-# changes. Images are built, not pushed:
-# publishing to the private registry comes later.
+# Runs on every pull request and every push to main. What runs depends on what
+# changed:
+#
+# - Lint (ruff, markdownlint, hadolint) runs on every change. It's quick.
+# - The full set (both image builds with the Trivy scan, the Postgres tests and
+#   the end-to-end smoke test) runs when a change can affect the running agent:
+#   anything under triage-agent/ except README files, which includes code,
+#   Dockerfiles, requirements, compose.yaml, image pins, monitoring config and
+#   runbooks, or a change to the CI workflows themselves.
+#
+# "CI passed" is the one check main requires. It fails if anything that ran
+# failed, or if the full set should have run and didn't.
+# Images are built, not pushed: publishing to the private registry comes later.
 on:
   pull_request:
-    paths:
-      - 'triage-agent/**'
-      - '.github/workflows/triage-agent.yaml'
   push:
     branches: [main]
-    paths:
-      - 'triage-agent/**'
-      - '.github/workflows/triage-agent.yaml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: triage-agent-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Decide which checks run
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.diff.outputs.full }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # A new branch pushed to main has no "before" commit: run everything.
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "full=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          changed=$(git diff --name-only "$BASE" HEAD)
+          printf 'Changed files:\n%s\n' "$changed"
+          if printf '%s\n' "$changed" | grep -v '/README\.md$' \
+              | grep -qE '^(triage-agent/|\.github/workflows/(triage-agent|lint)\.yaml$)'; then
+            full=true
+          else
+            full=false
+          fi
+          echo "full=$full" | tee -a "$GITHUB_OUTPUT"
+          echo "Full checks: $full" >> "$GITHUB_STEP_SUMMARY"
+
+  lint:
+    name: Lint
+    uses: ./.github/workflows/lint.yaml
+
   image:
     name: Build ${{ matrix.image }} image
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -77,7 +114,8 @@ jobs:
 
   smoke:
     name: End-to-end smoke test
-    needs: image
+    needs: [changes, image]
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -108,6 +146,8 @@ jobs:
 
   postgres-tests:
     name: Store tests against Postgres
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     # The same Postgres image the Compose stack runs, as a service container.
     services:
@@ -140,3 +180,35 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/postgres
           REQUIRE_DATABASE_TESTS: '1'
         run: pytest -q -rs
+
+  # The only check the main branch requires. It always runs, so a pull request
+  # that skips the full set is never left waiting for checks that won't come.
+  gate:
+    name: CI passed
+    if: always()
+    needs: [changes, lint, image, smoke, postgres-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every job that had to pass did
+        env:
+          FULL: ${{ needs.changes.outputs.full }}
+          RESULTS: >-
+            changes=${{ needs.changes.result }}
+            lint=${{ needs.lint.result }}
+            image=${{ needs.image.result }}
+            smoke=${{ needs.smoke.result }}
+            postgres-tests=${{ needs.postgres-tests.result }}
+        run: |
+          echo "Full checks: ${FULL:-unknown}"
+          failed=0
+          for pair in $RESULTS; do
+            job=${pair%%=*}; result=${pair#*=}
+            echo "$job: $result"
+            case "$job:$result" in
+              *:success) ;;
+              changes:*|lint:*) failed=1 ;;
+              *:skipped) [ "$FULL" = "false" ] || failed=1 ;;
+              *) failed=1 ;;
+            esac
+          done
+          exit "$failed"

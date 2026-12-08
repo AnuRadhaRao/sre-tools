@@ -3,15 +3,10 @@ name: Lint
 # Rule-based checks for Python, Markdown and Dockerfiles. Each tool reads its
 # settings from the repo (triage-agent/pyproject.toml, .markdownlint-cli2.yaml,
 # .hadolint.yaml), so CI and pre-commit apply the same rules.
-# Github CICD/ is the upstream tutorial code and keeps its own CI.
+# It runs on every pull request and push to main, called from the CI workflow
+# (triage-agent.yaml), so the required "CI passed" check can wait for it.
 on:
-  pull_request:
-    paths-ignore:
-      - 'Github CICD/**'
-  push:
-    branches: [main]
-    paths-ignore:
-      - 'Github CICD/**'
+  workflow_call:
 
 permissions:
   contents: read

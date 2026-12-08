@@ -2,7 +2,8 @@
 # End-to-end check of the running Compose stack. It breaks checkout, waits for
 # the alert to travel Prometheus -> Alertmanager -> agent, then restarts the
 # agent and checks the triage is still there, so it came from Postgres. It also
-# checks the triage carries the steps from the alert's runbook.
+# checks the triage carries the steps from the alert's runbook and the open
+# customer tickets from mock-sources.
 #
 # Run it against a fresh stack:
 #   docker compose up -d --build --wait && scripts/smoke-test.sh
@@ -57,6 +58,14 @@ if [ "$steps" -eq 0 ]; then
   exit 1
 fi
 echo "ok: triage has $steps runbook steps"
+
+# mock-sources has open checkout tickets, so the triage must list them.
+tickets=$(find_triage | python3 -c 'import json, sys; print(len(json.load(sys.stdin)["tickets"]))')
+if [ "$tickets" -eq 0 ]; then
+  echo "FAIL: the triage has no customer tickets" >&2
+  exit 1
+fi
+echo "ok: triage has $tickets customer tickets"
 
 echo "Restarting the agent: the triage must come back from Postgres"
 docker compose restart agent >/dev/null 2>&1

@@ -16,7 +16,10 @@ ENV PYTHONUNBUFFERED=1 \
 # HIGH CVEs in krb5-libs, busybox and openssl that newer Alpine packages fix.
 # Upgrading every installed package at build time picks up those fixes, and
 # the Trivy gate in CI fails the build if a fixable one is still left.
-RUN apk upgrade --no-cache
+# A cached copy of this layer would keep old packages forever, so CI passes a
+# new APK_UPGRADE_KEY on every run to make the upgrade run again.
+ARG APK_UPGRADE_KEY=local
+RUN echo "apk upgrade key: ${APK_UPGRADE_KEY}" && apk upgrade --no-cache
 RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app
 WORKDIR /app
 # Makes the runtime stage depend on the test stage, so tests always run.

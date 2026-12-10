@@ -1,8 +1,12 @@
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 
 from .alerts import Alert
 from .model import SUMMARY_FIELDS, Model
+
+# How long one triage waits for all its sources together, in seconds.
+DEFAULT_SOURCES_TIMEOUT = 5.0
 
 
 @dataclass(frozen=True)
@@ -26,19 +30,38 @@ class Triage:
         return asdict(self)
 
 
-def gather_context(alert: Alert, sources: dict) -> tuple[dict, list]:
-    """Ask each source for context. A failing source is recorded as missing, never fatal."""
+def gather_context(
+    alert: Alert, sources: dict, timeout: float = DEFAULT_SOURCES_TIMEOUT
+) -> tuple[dict, list]:
+    """Ask all sources at once and wait at most `timeout` seconds for them.
+
+    A source that fails or is still running at the deadline is recorded as missing,
+    never fatal, so one slow tool can't hold up the whole triage.
+    """
+    if not sources:
+        return {}, []
+    pool = ThreadPoolExecutor(max_workers=len(sources), thread_name_prefix="source")
+    futures = {name: pool.submit(fetch, alert) for name, fetch in sources.items()}
+    wait(futures.values(), timeout=timeout)
+    # Don't wait for stragglers: their own socket timeouts end them in the background.
+    pool.shutdown(wait=False, cancel_futures=True)
+
     context, missing = {}, []
-    for name, fetch in sources.items():
-        try:
-            context.update(fetch(alert))
-        except Exception:
+    for name, future in futures.items():  # source order, so results are deterministic
+        if future.done() and not future.cancelled() and future.exception() is None:
+            context.update(future.result())
+        else:
             missing.append(name)
     return context, missing
 
 
-def triage(alert: Alert, model: Model, sources: dict | None = None) -> Triage:
-    context, missing = gather_context(alert, sources or {})
+def triage(
+    alert: Alert,
+    model: Model,
+    sources: dict | None = None,
+    sources_timeout: float = DEFAULT_SOURCES_TIMEOUT,
+) -> Triage:
+    context, missing = gather_context(alert, sources or {}, sources_timeout)
     summary = model.summarize(alert, context)
     if set(summary) != set(SUMMARY_FIELDS):
         raise ValueError(

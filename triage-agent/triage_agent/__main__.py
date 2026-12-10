@@ -9,6 +9,7 @@ from .model import StubModel
 from .runbooks import Runbooks
 from .server import make_server
 from .store import MemoryStore, PostgresStore, Store
+from .triage import DEFAULT_SOURCES_TIMEOUT
 
 
 def make_store() -> tuple[Store, str]:
@@ -38,7 +39,8 @@ def main() -> int:
     port = int(os.environ.get("PORT", "8080"))
     store, store_name = make_store()
     sources = make_sources()
-    server = make_server(port, StubModel(), store, sources)
+    sources_timeout = float(os.environ.get("SOURCES_TIMEOUT", DEFAULT_SOURCES_TIMEOUT))
+    server = make_server(port, StubModel(), store, sources, sources_timeout)
 
     # Containers stop with SIGTERM. Finish in-flight requests instead of being killed.
     def shutdown(signum, _frame):
@@ -50,7 +52,7 @@ def main() -> int:
 
     print(
         f"triage-agent listening on :{port} (model: stub, store: {store_name}, "
-        f"sources: {', '.join(sources) or 'none'})",
+        f"sources: {', '.join(sources) or 'none'}, sources timeout: {sources_timeout}s)",
         flush=True,
     )
     server.serve_forever()

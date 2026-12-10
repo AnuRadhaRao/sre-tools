@@ -3,12 +3,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .alerts import parse_alertmanager
 from .store import Store
-from .triage import triage
+from .triage import DEFAULT_SOURCES_TIMEOUT, triage
 
 MAX_BODY_BYTES = 1_000_000
 
 
-def make_server(port: int, model, store: Store, sources: dict | None = None) -> ThreadingHTTPServer:
+def make_server(
+    port: int,
+    model,
+    store: Store,
+    sources: dict | None = None,
+    sources_timeout: float = DEFAULT_SOURCES_TIMEOUT,
+) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path == "/healthz":
@@ -33,7 +39,7 @@ def make_server(port: int, model, store: Store, sources: dict | None = None) -> 
             for alert in alerts:
                 if alert.status != "firing":
                     continue  # resolved notifications need no triage
-                result = triage(alert, model, sources).to_dict()
+                result = triage(alert, model, sources, sources_timeout).to_dict()
                 store.add(result)
                 results.append(result)
             self._send(200, results)

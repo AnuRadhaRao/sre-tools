@@ -19,9 +19,9 @@ class StubModel:
 
     def summarize(self, alert: Alert, context: dict) -> dict:
         errors = context.get("top_errors", [])
-        tickets = context.get("tickets", [])
+        tickets = context.get("ticket_count", len(context.get("tickets", [])))
         return {
-            "impact": f"{len(tickets)} related customer ticket(s); severity {alert.severity}",
+            "impact": f"{tickets} open customer ticket(s); severity {alert.severity}",
             "likely_cause": errors[0] if errors else alert.description or "not enough context",
             "top_errors": errors[:3],
             "runbook_steps": context.get("runbook_steps", []),

@@ -1,0 +1,9 @@
+# Only what the build stages use goes into the build context.
+*
+!mock_sources.py
+!seed.json
+!tests/
+!pytest.ini
+!requirements-dev.txt
+**/__pycache__
+**/.pytest_cache

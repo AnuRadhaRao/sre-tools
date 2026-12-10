@@ -77,6 +77,7 @@ loadgen ──> checkout <── scrape ── prometheus ──> alertmanager �
 | `agent` | 8080 | This service. |
 | `checkout` | 8081 | A small demo service in [`demo/checkout`](demo/checkout/checkout.py) that can be broken on purpose. It serves `/metrics` in Prometheus format. |
 | `loadgen` | none | Sends steady traffic to `checkout`, so it has an error rate. |
+| `mock-sources` | 8084 (localhost only) | Stand-in for the team chat and the customer ticket system, serving made-up messages and tickets from [`demo/mock-sources/seed.json`](demo/mock-sources/seed.json) at `/chat` and `/tickets`. The agent doesn't read them yet. |
 | `prometheus` | 9090 | Scrapes `checkout` and evaluates [`monitoring/rules.yml`](monitoring/rules.yml). |
 | `alertmanager` | 9093 | Sends every alert to the agent's webhook ([`monitoring/alertmanager.yml`](monitoring/alertmanager.yml)). |
 | `postgres` | none | Stores triages on the named volume `pgdata`. Not published to the host. |
@@ -176,7 +177,7 @@ docker rm -f pg-test
 
 In CI, [`.github/workflows/triage-agent.yaml`](../.github/workflows/triage-agent.yaml) runs the following on every change under `triage-agent/` other than README files. Its **CI passed** job is the check `main` requires before a merge (see the [repo README](../README.md#merging-to-main)):
 
-- It builds both images with Buildx, with layers cached per image in the GitHub Actions cache. Each Dockerfile's test stage runs the unit tests, so a failing test fails the build.
+- It builds the three images (agent, `checkout` and `mock-sources`) with Buildx, with layers cached per image in the GitHub Actions cache. Each Dockerfile's test stage runs the unit tests, so a failing test fails the build.
 - It scans each image with [Trivy](https://trivy.dev) and fails if there is a HIGH or CRITICAL vulnerability that already has a fix, in Alpine packages or Python libraries.
 - It runs the tests against a Postgres service container. `REQUIRE_DATABASE_TESTS=1` is set there, so if the database is missing, the Postgres cases fail instead of being skipped.
 - It loads the two images it just built, starts the whole Compose stack with a throwaway password, and runs the smoke test. If it fails, the job prints every container's logs.

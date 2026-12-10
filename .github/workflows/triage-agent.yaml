@@ -4,7 +4,7 @@ name: CI
 # changed:
 #
 # - Lint (ruff, markdownlint, hadolint) runs on every change. It's quick.
-# - The full set (both image builds with the Trivy scan, the Postgres tests and
+# - The full set (the image builds with the Trivy scan, the Postgres tests and
 #   the end-to-end smoke test) runs when a change can affect the running agent:
 #   anything under triage-agent/ except README files, which includes code,
 #   Dockerfiles, requirements, compose.yaml, image pins, monitoring config and
@@ -71,6 +71,8 @@ jobs:
             context: triage-agent
           - image: checkout
             context: triage-agent/demo/checkout
+          - image: mock-sources
+            context: triage-agent/demo/mock-sources
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

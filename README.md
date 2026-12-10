@@ -14,7 +14,7 @@ This repository holds separate projects and exercises as I learn different tools
 | Change | Checks that must pass |
 | --- | --- |
 | README files and other files outside `triage-agent/` | Lint |
-| Anything else under `triage-agent/` (code, Dockerfiles, requirements, `compose.yaml`, image pins, monitoring config, runbooks), or the CI workflows | Lint, both image builds with the Trivy scan, the Postgres tests and the end-to-end smoke test |
+| Anything else under `triage-agent/` (code, Dockerfiles, requirements, `compose.yaml`, image pins, monitoring config, runbooks), or the CI workflows | Lint, the image builds with the Trivy scan, the Postgres tests and the end-to-end smoke test |
 
 Dependency and base image updates are in the second group: they change what runs, so they get the full set, and merge as soon as it passes.
 

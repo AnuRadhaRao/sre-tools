@@ -20,7 +20,7 @@ def test_stub_triage_uses_context(alert):
     }
     result = triage(alert, StubModel(), sources)
     assert result.likely_cause == "TimeoutError: db pool exhausted"
-    assert result.impact.startswith("2 related customer ticket(s)")
+    assert result.impact.startswith("2 open customer ticket(s)")
     assert result.runbook_steps == ["Check db pool size", "Restart checkout"]
     assert result.sources_missing == []
 

@@ -1,4 +1,4 @@
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 
 from .alerts import Alert
@@ -19,6 +19,8 @@ class Triage:
     model: str
     created_at: str
     log_search_url: str | None = None
+    chat: list = field(default_factory=list)
+    tickets: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -52,5 +54,7 @@ def triage(alert: Alert, model: Model, sources: dict | None = None) -> Triage:
         model=model.name,
         created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         log_search_url=context.get("log_search_url"),
+        chat=context.get("chat", []),
+        tickets=context.get("tickets", []),
         **summary,
     )

@@ -3,6 +3,7 @@ import signal
 import sys
 import threading
 
+from .chat_tickets import Chat, Tickets
 from .logs import ElasticsearchLogs
 from .model import StubModel
 from .runbooks import Runbooks
@@ -26,6 +27,10 @@ def make_sources() -> dict:
         sources["logs"] = ElasticsearchLogs(es_url, kibana_url=os.environ.get("KIBANA_URL"))
     if runbooks_url := os.environ.get("RUNBOOKS_URL"):
         sources["runbook"] = Runbooks(runbooks_url)
+    if chat_url := os.environ.get("CHAT_URL"):
+        sources["chat"] = Chat(chat_url)
+    if tickets_url := os.environ.get("TICKETS_URL"):
+        sources["tickets"] = Tickets(tickets_url)
     return sources
 
 

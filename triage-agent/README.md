@@ -14,9 +14,32 @@ It's a personal project. The goal is an AI agent that pulls together chat histor
 - The demo `checkout` service logs each failure as JSON, and with the `logs` profile those lines are searchable in Elasticsearch and Kibana.
 - Every model's output is checked for the four summary fields before it's returned. A context source that fails is listed in `sources_missing` instead of failing the triage.
 - An nginx container serves the runbooks in [`runbooks/pages`](runbooks/pages) as Markdown, at the address each alert's `runbook_url` points to.
+- **Chat and tickets sources:** with `CHAT_URL` and `TICKETS_URL` set, the agent adds the latest chat messages and open customer tickets for the alert's `service` from the last hour ([`chat_tickets.py`](triage_agent/chat_tickets.py)). The stub model counts the open tickets for `impact`. In Compose both point at `mock-sources`, which serves made-up data. If either can't be reached, it's listed in `sources_missing` and the other still shows.
 - **Runbook source:** with `RUNBOOKS_URL` set, the agent fetches the alert's `runbook_url` and puts the numbered items under its `## Steps` heading into `runbook_steps` ([`runbooks.py`](triage_agent/runbooks.py)). The URL comes from whoever posts the alert, so only URLs under `RUNBOOKS_URL` are fetched; any other URL, or a runbook that can't be read, lists `runbook` in `sources_missing`.
 
 Apart from the Postgres driver ([psycopg](https://www.psycopg.org/psycopg3/)), it uses only the Python standard library. The agent creates its table on start ([`schema.sql`](triage_agent/schema.sql)); the full triage is stored as JSONB next to the columns worth filtering on.
+
+## How a triage is put together
+
+When an alert fires, the agent asks each context source about the alert's `service` and combines the answers. Each source is a plain HTTP call, so a stand-in can be swapped for the real system by changing its URL:
+
+```text
+ checkout breaks ──> Prometheus ──> Alertmanager ──> agent
+                                                       │  alert: service=checkout
+             ┌─────────────────┬───────────────┬───────┴──────────┐
+             ▼                 ▼               ▼                  ▼
+       Elasticsearch       runbooks       mock-sources        mock-sources
+       (top errors)        (steps)        /chat               /tickets
+             │                 │               │                  │
+             └─────────────────┴───────┬───────┴──────────────────┘
+                                       ▼
+                         triage: impact, likely cause,
+                         top errors, chat, tickets, steps
+                                       ▼
+                                   Postgres
+```
+
+`mock-sources` stands in for a team chat and a customer ticket system: it answers the same kind of question a real one would ("what's being said about checkout in the last hour?") from made-up data. A source that doesn't answer is listed in `sources_missing`, and the triage goes ahead with the rest.
 
 ## Run locally
 
@@ -77,7 +100,7 @@ loadgen ──> checkout <── scrape ── prometheus ──> alertmanager �
 | `agent` | 8080 | This service. |
 | `checkout` | 8081 | A small demo service in [`demo/checkout`](demo/checkout/checkout.py) that can be broken on purpose. It serves `/metrics` in Prometheus format. |
 | `loadgen` | none | Sends steady traffic to `checkout`, so it has an error rate. |
-| `mock-sources` | 8084 (localhost only) | Stand-in for the team chat and the customer ticket system, serving made-up messages and tickets from [`demo/mock-sources/seed.json`](demo/mock-sources/seed.json) at `/chat` and `/tickets`. The agent doesn't read them yet. |
+| `mock-sources` | 8084 (localhost only) | Stand-in for the team chat and the customer ticket system, serving made-up messages and tickets from [`demo/mock-sources/seed.json`](demo/mock-sources/seed.json) at `/chat` and `/tickets`. |
 | `prometheus` | 9090 | Scrapes `checkout` and evaluates [`monitoring/rules.yml`](monitoring/rules.yml). |
 | `alertmanager` | 9093 | Sends every alert to the agent's webhook ([`monitoring/alertmanager.yml`](monitoring/alertmanager.yml)). |
 | `postgres` | none | Stores triages on the named volume `pgdata`. Not published to the host. |
@@ -101,7 +124,7 @@ curl -s localhost:8080/triages
 docker compose down -v                                 # -v also deletes the pgdata volume
 ```
 
-[`scripts/smoke-test.sh`](scripts/smoke-test.sh) runs the same check end to end against a fresh stack. It breaks `checkout`, waits up to 3 minutes for the triage, checks that it carries the runbook's steps, then restarts the agent and checks that the triage came back from Postgres:
+[`scripts/smoke-test.sh`](scripts/smoke-test.sh) runs the same check end to end against a fresh stack. It breaks `checkout`, waits up to 3 minutes for the triage, checks that it carries the runbook's steps and the open customer tickets, then restarts the agent and checks that the triage came back from Postgres:
 
 ```sh
 docker compose up -d --build --wait && scripts/smoke-test.sh

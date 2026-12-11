@@ -1,0 +1,92 @@
+"""Tell the on-call engineer about a triage as soon as it is ready.
+
+Each alert gets one chat thread in the on-call channel. The first post tags
+whoever is on call for the alert's service, so they are notified directly;
+the triage goes in as a reply in that thread, where others can join in. If the
+same alert fires again, the new triage goes into the same thread.
+
+In the demo, mock-sources stands in for the team chat and the on-call
+schedule. A failed post is logged and never loses the triage: it is still
+stored and served from GET /triages. Threads are remembered in memory, so
+after an agent restart a repeat alert starts a new thread.
+"""
+
+import json
+import threading
+import urllib.parse
+import urllib.request
+
+AUTHOR = "triage-agent"
+
+
+def format_message(triage: dict) -> str:
+    """The triage as a short chat message, most useful line first."""
+    lines = [
+        f"Impact: {triage['impact']}",
+        f"Likely cause: {triage['likely_cause']}",
+    ]
+    if triage.get("runbook_steps"):
+        lines.append(f"First step: {triage['runbook_steps'][0]}")
+    if triage.get("log_search_url"):
+        lines.append(f"Logs: {triage['log_search_url']}")
+    if triage.get("runbook_url"):
+        lines.append(f"Runbook: {triage['runbook_url']}")
+    if triage.get("sources_missing"):
+        lines.append(f"Couldn't reach: {', '.join(triage['sources_missing'])}")
+    return "\n".join(lines)
+
+
+def format_headline(triage: dict, service: str, engineer: str | None) -> str:
+    """The thread's first post: the on-call engineer's tag comes first."""
+    tag = f"@{engineer} " if engineer else "@here no on-call engineer found. "
+    return f"{tag}[{triage['severity']}] {triage['alert']} is firing on {service}. Triage below."
+
+
+class ChatNotifier:
+    """Posts each triage in a per-alert thread in one chat channel."""
+
+    def __init__(self, url: str, channel: str, timeout: float = 3.0):
+        if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+            raise ValueError(f"notify URL must be http or https, got {url!r}")
+        self.url = url.rstrip("/")
+        self.channel = channel
+        self.timeout = timeout
+        self._threads = {}  # alert fingerprint -> thread id
+        self._lock = threading.Lock()
+
+    def _call(self, path: str, body: dict | None = None) -> dict:
+        data = None if body is None else json.dumps(body).encode()
+        # The URL comes from the agent's own config and is checked to be http(s) above.
+        req = urllib.request.Request(  # noqa: S310
+            f"{self.url}{path}", data=data, headers={"Content-Type": "application/json"}
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # noqa: S310
+            return json.load(resp)
+
+    def on_call(self, service: str) -> str | None:
+        """Who is on call for the service, or None if nobody can be found."""
+        query = urllib.parse.urlencode({"service": service})
+        try:
+            return self._call(f"/oncall?{query}")["engineer"]
+        except Exception:
+            return None
+
+    def _post(self, service: str, text: str, thread: str | None = None) -> str:
+        body = {"service": service, "channel": self.channel, "author": AUTHOR, "text": text}
+        if thread:
+            body["thread"] = thread
+        return self._call("/chat", body)["id"]
+
+    def __call__(self, triage: dict, service: str) -> dict:
+        """Post the triage; returns where it went and who was tagged."""
+        engineer = self.on_call(service)
+        with self._lock:  # one thread per alert, even when two triages land at once
+            thread = self._threads.get(triage["fingerprint"])
+            if thread is None:
+                thread = self._post(service, format_headline(triage, service, engineer))
+                self._threads[triage["fingerprint"]] = thread
+            elif engineer:
+                # A repeat alert: tag the on-call engineer again, first thing in the reply.
+                self._post(service, f"@{engineer} {triage['alert']} fired again.", thread)
+        self._post(service, format_message(triage), thread)
+        return {"channel": self.channel, "thread": thread, "tagged": engineer}

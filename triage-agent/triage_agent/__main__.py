@@ -6,6 +6,7 @@ import threading
 from .chat_tickets import Chat, Tickets
 from .logs import ElasticsearchLogs
 from .model import StubModel
+from .notify import ChatNotifier
 from .runbooks import Runbooks
 from .server import make_server
 from .store import MemoryStore, PostgresStore, Store
@@ -40,7 +41,10 @@ def main() -> int:
     store, store_name = make_store()
     sources = make_sources()
     sources_timeout = float(os.environ.get("SOURCES_TIMEOUT", DEFAULT_SOURCES_TIMEOUT))
-    server = make_server(port, StubModel(), store, sources, sources_timeout)
+    notify = None
+    if notify_url := os.environ.get("NOTIFY_URL"):
+        notify = ChatNotifier(notify_url, os.environ.get("NOTIFY_CHANNEL", "#oncall"))
+    server = make_server(port, StubModel(), store, sources, sources_timeout, notify)
 
     # Containers stop with SIGTERM. Finish in-flight requests instead of being killed.
     def shutdown(signum, _frame):
@@ -52,7 +56,8 @@ def main() -> int:
 
     print(
         f"triage-agent listening on :{port} (model: stub, store: {store_name}, "
-        f"sources: {', '.join(sources) or 'none'}, sources timeout: {sources_timeout}s)",
+        f"sources: {', '.join(sources) or 'none'}, sources timeout: {sources_timeout}s, "
+        f"notify: {notify.channel if notify else 'off'})",
         flush=True,
     )
     server.serve_forever()

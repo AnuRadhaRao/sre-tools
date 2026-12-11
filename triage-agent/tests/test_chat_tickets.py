@@ -11,6 +11,8 @@ from triage_agent.model import StubModel
 from triage_agent.triage import triage
 
 MESSAGES = [
+    # The agent's own triage post: never read back as context.
+    {"channel": "#oncall", "author": "triage-agent", "text": "[critical] ...", "at": "t"},
     {"channel": "#support", "author": "lee", "text": "Customers can't pay", "at": "t"},
     {"channel": "#oncall", "author": "sam", "text": "Payment timeouts again", "at": "t"},
 ]
@@ -58,7 +60,7 @@ def fake_api():
     srv.server_close()
 
 
-def test_chat_lists_recent_messages(fake_api):
+def test_chat_lists_recent_messages_but_not_the_agents_own(fake_api):
     url, seen = fake_api
     context = Chat(url)(make_alert(service="checkout"))
     assert context == {

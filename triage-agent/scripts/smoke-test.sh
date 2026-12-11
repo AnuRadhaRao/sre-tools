@@ -3,7 +3,8 @@
 # the alert to travel Prometheus -> Alertmanager -> agent, then restarts the
 # agent and checks the triage is still there, so it came from Postgres. It also
 # checks the triage carries the steps from the alert's runbook and the open
-# customer tickets from mock-sources.
+# customer tickets from mock-sources, and that it was posted in a thread in the
+# on-call channel that tags the on-call engineer.
 #
 # Run it against a fresh stack:
 #   docker compose up -d --build --wait && scripts/smoke-test.sh
@@ -12,6 +13,7 @@ cd "$(dirname "$0")/.."
 
 AGENT=${AGENT_URL:-http://localhost:8080}
 CHECKOUT=${CHECKOUT_URL:-http://localhost:8081}
+CHAT=${CHAT_URL:-http://localhost:8084}
 TIMEOUT=${SMOKE_TIMEOUT:-180}
 ALERT=CheckoutHigh5xxRate
 
@@ -66,6 +68,25 @@ if [ "$tickets" -eq 0 ]; then
   exit 1
 fi
 echo "ok: triage has $tickets customer tickets"
+
+# The agent opens a thread for the alert in the on-call channel: the first post
+# tags the on-call engineer, and the triage is the reply.
+thread=$(find_triage | python3 -c '
+import json, sys
+n = json.load(sys.stdin)["notification"] or {}
+print(n.get("thread", ""))
+')
+if [ -z "$thread" ]; then
+  echo "FAIL: the triage was not posted to the on-call channel" >&2
+  exit 1
+fi
+curl -fsS "$CHAT/chat/thread?id=$thread" | python3 -c '
+import json, sys
+t = json.load(sys.stdin)
+if not t["root"]["text"].startswith("@sam ") or not t["replies"]:
+    sys.exit("FAIL: thread does not tag @sam first or has no triage reply")
+' || exit 1
+echo "ok: triage posted in thread $thread, tagging @sam"
 
 echo "Restarting the agent: the triage must come back from Postgres"
 docker compose restart agent >/dev/null 2>&1

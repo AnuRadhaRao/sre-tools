@@ -12,5 +12,6 @@
     {"service": "checkout", "id": "SUP-1039", "title": "Payment declined but bank shows no attempt", "status": "open", "minutes_ago": 8},
     {"service": "checkout", "id": "SUP-0998", "title": "Discount code not applied", "status": "closed", "minutes_ago": 1440},
     {"service": "inventory", "id": "SUP-1040", "title": "Item shows in stock but can't be added to cart", "status": "open", "minutes_ago": 12}
-  ]
+  ],
+  "oncall": {"checkout": "sam", "inventory": "jo"}
 }

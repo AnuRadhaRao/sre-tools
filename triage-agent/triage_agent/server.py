@@ -14,6 +14,7 @@ def make_server(
     store: Store,
     sources: dict | None = None,
     sources_timeout: float = DEFAULT_SOURCES_TIMEOUT,
+    notify=None,
 ) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -40,9 +41,20 @@ def make_server(
                 if alert.status != "firing":
                     continue  # resolved notifications need no triage
                 result = triage(alert, model, sources, sources_timeout).to_dict()
+                result["notification"] = self._notify(result, alert)
                 store.add(result)
                 results.append(result)
             self._send(200, results)
+
+        def _notify(self, result: dict, alert) -> dict | None:
+            """Tell on-call about the triage. A failure is logged, never fatal."""
+            if notify is None:
+                return None
+            try:
+                return notify(result, alert.labels.get("service") or "unknown")
+            except Exception as exc:
+                print(f"could not notify on-call about {alert.name}: {exc!r}", flush=True)
+                return None
 
         def _send(self, code, body):
             payload = json.dumps(body).encode()

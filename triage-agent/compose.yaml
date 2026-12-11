@@ -24,6 +24,9 @@ services:
       # Stand-ins for the team chat and the ticket system: both are mock-sources.
       CHAT_URL: http://mock-sources:8080
       TICKETS_URL: http://mock-sources:8080
+      # Each triage is posted to this channel as soon as it's ready.
+      NOTIFY_URL: http://mock-sources:8080
+      NOTIFY_CHANNEL: "#checkout-oncall"
     ports:
       - "8080:8080"
     depends_on:

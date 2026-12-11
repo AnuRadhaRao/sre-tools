@@ -64,3 +64,69 @@ def test_seed_must_have_both_lists(tmp_path):
     bad.write_text('{"chat": []}')
     with pytest.raises(ValueError):
         load_seed(bad)
+
+
+def post(url, body):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            return resp.status, json.load(resp)
+    except urllib.error.HTTPError as err:
+        return err.code, json.load(err)
+
+
+MESSAGE = {"service": "checkout", "channel": "#checkout-oncall", "author": "bot", "text": "Hi"}
+
+
+def test_oncall_names_the_engineer_for_a_service(app):
+    assert get(f"{app}/oncall?service=checkout") == (
+        200,
+        {"service": "checkout", "engineer": "sam"},
+    )
+    assert get(f"{app}/oncall?service=nope")[0] == 404
+
+
+def test_posted_message_shows_first_in_the_channel(app):
+    assert post(f"{app}/chat", MESSAGE) == (201, {"id": "m1", "at": "2026-12-08T12:00:00+00:00"})
+    newest = get(f"{app}/chat?service=checkout&minutes=60")[1]["messages"][0]
+    assert newest == {
+        "channel": "#checkout-oncall",
+        "author": "bot",
+        "text": "Hi",
+        "id": "m1",
+        "at": "2026-12-08T12:00:00+00:00",
+    }
+
+
+def test_thread_replies_stay_out_of_the_channel(app):
+    root = post(f"{app}/chat", MESSAGE)[1]["id"]
+    assert post(f"{app}/chat", {**MESSAGE, "text": "reply 1", "thread": root})[0] == 201
+    assert post(f"{app}/chat", {**MESSAGE, "text": "reply 2", "thread": root})[0] == 201
+    channel = get(f"{app}/chat?service=checkout&minutes=60")[1]["messages"]
+    assert [m["text"] for m in channel if m["author"] == "bot"] == ["Hi"]
+    code, thread = get(f"{app}/chat/thread?id={root}")
+    assert code == 200 and thread["root"]["text"] == "Hi"
+    assert [r["text"] for r in thread["replies"]] == ["reply 1", "reply 2"]
+
+
+def test_reply_to_unknown_thread_is_404(app):
+    assert post(f"{app}/chat", {**MESSAGE, "thread": "m99"})[0] == 404
+    assert get(f"{app}/chat/thread?id=m99")[0] == 404
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        [],
+        {"service": "checkout", "channel": "#c", "author": "a"},
+        {**MESSAGE, "text": " "},
+        {**MESSAGE, "author": 1},
+        {**MESSAGE, "thread": 5},
+    ],
+)
+def test_bad_post_is_400(app, body):
+    assert post(f"{app}/chat", body)[0] == 400
+
+
+def test_post_elsewhere_is_404(app):
+    assert post(f"{app}/tickets", {})[0] == 404

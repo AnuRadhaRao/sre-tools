@@ -10,6 +10,7 @@ import urllib.parse
 import urllib.request
 
 from .alerts import Alert
+from .notify import AUTHOR
 
 
 class _Lookup:
@@ -33,7 +34,7 @@ class _Lookup:
 
 
 class Chat(_Lookup):
-    """The latest chat messages about the service, newest first."""
+    """The latest chat messages about the service, newest first, minus the agent's own."""
 
     path = "/chat"
 
@@ -41,7 +42,8 @@ class Chat(_Lookup):
         service = alert.labels.get("service")
         if not service:
             return {}
-        messages = self.fetch(service)["messages"][: self.limit]
+        messages = [m for m in self.fetch(service)["messages"] if m.get("author") != AUTHOR]
+        messages = messages[: self.limit]
         return {"chat": [f"{m['channel']} {m['author']}: {m['text']}" for m in messages]}
 
 

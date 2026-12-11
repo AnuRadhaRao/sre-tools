@@ -1,3 +1,6 @@
+import threading
+import time
+
 import pytest
 
 from triage_agent.alerts import parse_alertmanager
@@ -43,3 +46,45 @@ def test_rejects_model_output_with_wrong_fields(alert):
 
     with pytest.raises(ValueError, match="expected"):
         triage(alert, BadModel())
+
+
+def test_sources_are_asked_in_parallel(alert):
+    def slow(result):
+        def fetch(_):
+            time.sleep(0.3)
+            return result
+
+        return fetch
+
+    sources = {
+        "logs": slow({"top_errors": ["E1"]}),
+        "chat": slow({"chat": ["m1"]}),
+        "tickets": slow({"tickets": ["CUST-1"]}),
+    }
+    start = time.monotonic()
+    result = triage(alert, StubModel(), sources)
+    # One after another this takes 0.9s; at the same time, about 0.3s.
+    assert time.monotonic() - start < 0.6
+    assert result.sources_missing == []
+    assert result.chat == ["m1"]
+
+
+def test_slow_source_is_missing_and_does_not_hold_up_triage(alert):
+    release = threading.Event()
+
+    def hangs(_):
+        release.wait(5)
+        return {"chat": ["too late"]}
+
+    sources = {
+        "chat": hangs,
+        "tickets": lambda a: {"tickets": ["CUST-1"]},
+    }
+    start = time.monotonic()
+    result = triage(alert, StubModel(), sources, sources_timeout=0.2)
+    elapsed = time.monotonic() - start
+    release.set()
+    assert elapsed < 1
+    assert result.sources_missing == ["chat"]
+    assert result.chat == []
+    assert result.tickets == ["CUST-1"]

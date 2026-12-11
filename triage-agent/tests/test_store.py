@@ -54,3 +54,14 @@ def test_store_returns_triages_in_insertion_order(store):
 
 def test_empty_store_returns_empty_list(store):
     assert store.all() == []
+
+
+def test_recent_is_newest_first_for_one_alert_only(store):
+    old, new, other = triage("A"), triage("A"), triage("B")
+    old["created_at"] = "2026-12-01T10:00:00+00:00"
+    new["created_at"] = "2026-12-10T10:00:00+00:00"
+    for item in (old, other, new):
+        store.add(item)
+    assert store.recent("A", 5) == [new, old]
+    assert store.recent("A", 1) == [new]
+    assert store.recent("missing", 5) == []

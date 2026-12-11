@@ -25,6 +25,7 @@ class Triage:
     log_search_url: str | None = None
     chat: list = field(default_factory=list)
     tickets: list = field(default_factory=list)
+    history: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -79,5 +80,6 @@ def triage(
         log_search_url=context.get("log_search_url"),
         chat=context.get("chat", []),
         tickets=context.get("tickets", []),
+        history=context.get("history", []),
         **summary,
     )

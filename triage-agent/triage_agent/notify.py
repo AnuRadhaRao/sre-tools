@@ -27,6 +27,9 @@ def format_message(triage: dict) -> str:
     ]
     if triage.get("runbook_steps"):
         lines.append(f"First step: {triage['runbook_steps'][0]}")
+    if history := triage.get("history"):
+        more = f" (+{len(history) - 1} earlier)" if len(history) > 1 else ""
+        lines.append(f"Seen before: {history[0]}{more}")
     if triage.get("log_search_url"):
         lines.append(f"Logs: {triage['log_search_url']}")
     if triage.get("runbook_url"):

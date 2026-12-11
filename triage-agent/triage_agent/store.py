@@ -9,6 +9,7 @@ from typing import Protocol
 class Store(Protocol):
     def add(self, item: dict) -> None: ...
     def all(self) -> list[dict]: ...
+    def recent(self, alert: str, limit: int) -> list[dict]: ...
 
 
 class MemoryStore:
@@ -25,6 +26,12 @@ class MemoryStore:
     def all(self) -> list[dict]:
         with self._lock:
             return list(self._items)
+
+    def recent(self, alert: str, limit: int) -> list[dict]:
+        """The latest triages of one alert, newest first."""
+        with self._lock:
+            found = [t for t in self._items if t["alert"] == alert]
+        return sorted(found, key=lambda t: t["created_at"], reverse=True)[:limit]
 
 
 class PostgresStore:
@@ -63,4 +70,14 @@ class PostgresStore:
     def all(self) -> list[dict]:
         with self._connect() as conn:
             rows = conn.execute("SELECT body FROM triages ORDER BY id").fetchall()
+        return [row[0] for row in rows]
+
+    def recent(self, alert: str, limit: int) -> list[dict]:
+        """The latest triages of one alert, newest first (served by the alert, created_at index)."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT body FROM triages WHERE alert = %s"
+                " ORDER BY created_at DESC, id DESC LIMIT %s",
+                (alert, limit),
+            ).fetchall()
         return [row[0] for row in rows]

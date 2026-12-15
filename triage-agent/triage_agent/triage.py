@@ -26,6 +26,8 @@ class Triage:
     chat: list = field(default_factory=list)
     tickets: list = field(default_factory=list)
     history: list = field(default_factory=list)
+    resolved_tickets: list = field(default_factory=list)
+    fixed_before: str | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -81,5 +83,7 @@ def triage(
         chat=context.get("chat", []),
         tickets=context.get("tickets", []),
         history=context.get("history", []),
+        resolved_tickets=context.get("resolved_tickets", []),
+        fixed_before=context.get("fixed_before"),
         **summary,
     )

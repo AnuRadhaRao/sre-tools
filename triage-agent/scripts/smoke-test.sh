@@ -2,9 +2,9 @@
 # End-to-end check of the running Compose stack. It breaks checkout, waits for
 # the alert to travel Prometheus -> Alertmanager -> agent, then restarts the
 # agent and checks the triage is still there, so it came from Postgres. It also
-# checks the triage carries the steps from the alert's runbook and the open
-# customer tickets from mock-sources, and that it was posted in a thread in the
-# on-call channel that tags the on-call engineer.
+# checks the triage carries the steps from the alert's runbook, the open and
+# resolved customer tickets from mock-sources, and that it was posted in a
+# thread in the on-call channel that tags the on-call engineer.
 #
 # Run it against a fresh stack:
 #   docker compose up -d --build --wait && scripts/smoke-test.sh
@@ -68,6 +68,21 @@ if [ "$tickets" -eq 0 ]; then
   exit 1
 fi
 echo "ok: triage has $tickets customer tickets"
+
+# mock-sources has checkout tickets resolved in the last 120 days, each with its fix.
+resolved=$(find_triage | python3 -c 'import json, sys; print(len(json.load(sys.stdin)["resolved_tickets"]))')
+if [ "$resolved" -eq 0 ]; then
+  echo "FAIL: the triage has no resolved tickets" >&2
+  exit 1
+fi
+echo "ok: triage has $resolved resolved tickets with fixes"
+
+# The newest one raised by this same alert is the "fixed before" hint.
+fixed=$(find_triage | python3 -c 'import json, sys; print(json.load(sys.stdin)["fixed_before"] or "")')
+case "$fixed" in
+  SUP-*) echo "ok: triage says what fixed $ALERT before: ${fixed%%:*}" ;;
+  *) echo "FAIL: the triage has no fix from an earlier $ALERT ticket" >&2; exit 1 ;;
+esac
 
 # The agent opens a thread for the alert in the on-call channel: the first post
 # tags the on-call engineer, and the triage is the reply.

@@ -9,3 +9,6 @@ CREATE TABLE IF NOT EXISTS triages (
 );
 
 CREATE INDEX IF NOT EXISTS triages_alert_created_at ON triages (alert, created_at DESC);
+
+-- Retention deletes by age alone, which the (alert, created_at) index can't serve.
+CREATE INDEX IF NOT EXISTS triages_created_at ON triages (created_at);

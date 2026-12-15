@@ -3,6 +3,7 @@ import signal
 import sys
 import threading
 
+from . import retention
 from .chat_tickets import Chat, Tickets
 from .history import PastTriages
 from .logs import ElasticsearchLogs
@@ -39,6 +40,7 @@ def make_sources(store: Store) -> dict:
 
 def main() -> int:
     port = int(os.environ.get("PORT", "8080"))
+    retention_days = retention.parse_days(os.environ.get("TRIAGE_RETENTION_DAYS"))
     store, store_name = make_store()
     sources = make_sources(store)
     sources_timeout = float(os.environ.get("SOURCES_TIMEOUT", DEFAULT_SOURCES_TIMEOUT))
@@ -62,7 +64,10 @@ def main() -> int:
         f"notify: {notify.channel if notify else 'off'})",
         flush=True,
     )
+    stop_retention = retention.start(store, retention_days)
     server.serve_forever()
+    if stop_retention:
+        stop_retention.set()
     server.server_close()
     return 0
 

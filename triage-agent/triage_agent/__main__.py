@@ -4,9 +4,10 @@ import sys
 import threading
 
 from .chat_tickets import Chat, Tickets
+from .history import PastTriages
 from .logs import ElasticsearchLogs
 from .model import StubModel
-from .notify import ChatNotifier
+from .notify import ChatNotifier, stored_thread
 from .runbooks import Runbooks
 from .server import make_server
 from .store import MemoryStore, PostgresStore, Store
@@ -22,9 +23,9 @@ def make_store() -> tuple[Store, str]:
     return store, "postgres"
 
 
-def make_sources() -> dict:
-    """Context sources, each turned on by its own setting."""
-    sources = {}
+def make_sources(store: Store) -> dict:
+    """Context sources: earlier triages always, the rest each turned on by its own setting."""
+    sources = {"history": PastTriages(store)}
     if es_url := os.environ.get("ELASTICSEARCH_URL"):
         sources["logs"] = ElasticsearchLogs(es_url, kibana_url=os.environ.get("KIBANA_URL"))
     if runbooks_url := os.environ.get("RUNBOOKS_URL"):
@@ -39,11 +40,12 @@ def make_sources() -> dict:
 def main() -> int:
     port = int(os.environ.get("PORT", "8080"))
     store, store_name = make_store()
-    sources = make_sources()
+    sources = make_sources(store)
     sources_timeout = float(os.environ.get("SOURCES_TIMEOUT", DEFAULT_SOURCES_TIMEOUT))
     notify = None
     if notify_url := os.environ.get("NOTIFY_URL"):
-        notify = ChatNotifier(notify_url, os.environ.get("NOTIFY_CHANNEL", "#oncall"))
+        channel = os.environ.get("NOTIFY_CHANNEL", "#oncall")
+        notify = ChatNotifier(notify_url, channel, find_thread=stored_thread(store))
     server = make_server(port, StubModel(), store, sources, sources_timeout, notify)
 
     # Containers stop with SIGTERM. Finish in-flight requests instead of being killed.

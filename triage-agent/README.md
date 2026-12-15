@@ -16,8 +16,9 @@ It's a personal project. The goal is an AI agent that pulls together chat histor
 - An nginx container serves the runbooks in [`runbooks/pages`](runbooks/pages) as Markdown, at the address each alert's `runbook_url` points to.
 - **Chat and tickets sources:** with `CHAT_URL` and `TICKETS_URL` set, the agent adds the latest chat messages and open customer tickets for the alert's `service` from the last hour ([`chat_tickets.py`](triage_agent/chat_tickets.py)). The stub model counts the open tickets for `impact`. In Compose both point at `mock-sources`, which serves made-up data. If either can't be reached, it's listed in `sources_missing` and the other still shows.
 - **Runbook source:** with `RUNBOOKS_URL` set, the agent fetches the alert's `runbook_url` and puts the numbered items under its `## Steps` heading into `runbook_steps` ([`runbooks.py`](triage_agent/runbooks.py)). The URL comes from whoever posts the alert, so only URLs under `RUNBOOKS_URL` are fetched; any other URL, or a runbook that can't be read, lists `runbook` in `sources_missing`.
+- **History source:** every triage lists up to 3 earlier triages of the same alert from the agent's store, newest first, with when they happened, what was suspected, and the chat thread they were discussed in ([`history.py`](triage_agent/history.py)). It's always on and needs no setting. With Postgres it survives restarts, so a repeat of last week's alert shows last week's triage. The on-call message adds a "Seen before" line.
 - **Sources run in parallel:** the agent asks every source at the same time and waits at most `SOURCES_TIMEOUT` seconds (default 5) for all of them together ([`triage.py`](triage_agent/triage.py)). A source that hasn't answered by then is listed in `sources_missing`, and the triage is stored with whatever the others returned, so one slow tool can't hold up the page.
-- **On-call notification:** with `NOTIFY_URL` set, each alert gets one thread in the `NOTIFY_CHANNEL` chat channel (default `#oncall`) as soon as its triage is ready ([`notify.py`](triage_agent/notify.py)). The first post tags whoever is on call for the alert's `service`, so they're notified directly without crowding the channel; the triage goes in as the reply: impact, likely cause, the first runbook step, and the Kibana and runbook links. Others can join in the thread. If the same alert fires again, the new triage goes into the same thread and tags the engineer again. A failed post is logged and the triage is still stored, with `notification: null`. The chat source skips the agent's own posts.
+- **On-call notification:** with `NOTIFY_URL` set, each alert gets one thread in the `NOTIFY_CHANNEL` chat channel (default `#oncall`) as soon as its triage is ready ([`notify.py`](triage_agent/notify.py)). The first post tags whoever is on call for the alert's `service`, so they're notified directly without crowding the channel; the triage goes in as the reply: impact, likely cause, the first runbook step, and the Kibana and runbook links. Others can join in the thread. If the same alert fires again, the new triage goes into the same thread and tags the engineer again, also after an agent restart: each stored triage records its thread, so the agent finds it in Postgres. A failed post is logged and the triage is still stored, with `notification: null`. The chat source skips the agent's own posts.
 
 Apart from the Postgres driver ([psycopg](https://www.psycopg.org/psycopg3/)), it uses only the Python standard library. The agent creates its table on start ([`schema.sql`](triage_agent/schema.sql)); the full triage is stored as JSONB next to the columns worth filtering on.
 
@@ -35,8 +36,8 @@ When an alert fires, the agent asks each context source about the alert's `servi
              │                 │               │                  │
              └─────────────────┴───────┬───────┴──────────────────┘
                                        ▼
-                         triage: impact, likely cause,
-                         top errors, chat, tickets, steps
+                         triage: impact, likely cause, top errors,
+                    chat, tickets, steps, earlier triages
                                        │
                          ┌─────────────┴─────────────┐
                          ▼                           ▼

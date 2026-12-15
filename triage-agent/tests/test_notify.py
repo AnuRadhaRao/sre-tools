@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from triage_agent.model import StubModel
-from triage_agent.notify import ChatNotifier, format_headline, format_message
+from triage_agent.notify import ChatNotifier, format_headline, format_message, stored_thread
 from triage_agent.server import make_server
 from triage_agent.store import MemoryStore
 
@@ -53,6 +53,7 @@ def chat_api():
     """Answers /oncall and POST /chat like mock-sources and records each post."""
     posts = []
     oncall = {"checkout": "sam"}
+    roots = set()  # thread ids the fake chat knows; replies to any other are 404
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -63,8 +64,14 @@ def chat_api():
                 self._send(404, {"error": "nobody"})
 
         def do_POST(self):
-            posts.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-            self._send(201, {"id": f"m{len(posts)}", "at": "t"})
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if "thread" in body and body["thread"] not in roots:
+                return self._send(404, {"error": "no thread"})
+            posts.append(body)
+            message_id = f"m{len(posts)}"
+            if "thread" not in body:
+                roots.add(message_id)
+            self._send(201, {"id": message_id, "at": "t"})
 
         def _send(self, code, body):
             payload = json.dumps(body).encode()
@@ -78,13 +85,13 @@ def chat_api():
 
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{srv.server_port}", posts
+    yield f"http://127.0.0.1:{srv.server_port}", posts, roots
     srv.shutdown()
     srv.server_close()
 
 
 def test_first_triage_starts_a_thread_that_tags_on_call(chat_api):
-    url, posts = chat_api
+    url, posts, _ = chat_api
     result = ChatNotifier(url + "/", "#checkout-oncall")(TRIAGE, "checkout")
     assert result == {"channel": "#checkout-oncall", "thread": "m1", "tagged": "sam"}
     headline, reply = posts
@@ -100,7 +107,7 @@ def test_first_triage_starts_a_thread_that_tags_on_call(chat_api):
 
 
 def test_repeat_alert_goes_to_the_same_thread_and_tags_again(chat_api):
-    url, posts = chat_api
+    url, posts, _ = chat_api
     notifier = ChatNotifier(url, "#checkout-oncall")
     notifier(TRIAGE, "checkout")
     again = notifier(TRIAGE, "checkout")
@@ -110,10 +117,45 @@ def test_repeat_alert_goes_to_the_same_thread_and_tags_again(chat_api):
 
 
 def test_no_on_call_engineer_still_posts(chat_api):
-    url, posts = chat_api
+    url, posts, _ = chat_api
     result = ChatNotifier(url, "#oncall")(TRIAGE, "inventory")
     assert result["tagged"] is None
     assert posts[0]["text"].startswith("@here")
+
+
+def test_after_a_restart_the_thread_is_found_in_the_store(chat_api):
+    url, posts, roots = chat_api
+    roots.add("m7")  # the thread an earlier run of the agent opened
+    store = MemoryStore()
+    store.add(
+        {
+            **TRIAGE,
+            "created_at": "2026-12-10T10:00:00+00:00",
+            "notification": {"channel": "#checkout-oncall", "thread": "m7", "tagged": "sam"},
+        }
+    )
+    store.add(
+        {
+            **TRIAGE,
+            "fingerprint": "other",
+            "created_at": "2026-12-11T10:00:00+00:00",
+            "notification": {"channel": "#checkout-oncall", "thread": "m9", "tagged": "sam"},
+        }
+    )
+    notifier = ChatNotifier(url, "#checkout-oncall", find_thread=stored_thread(store))
+    result = notifier(TRIAGE, "checkout")
+    assert result["thread"] == "m7"
+    assert [p.get("thread") for p in posts] == ["m7", "m7"]
+    assert posts[0]["text"] == "@sam CheckoutHigh5xxRate fired again."
+
+
+def test_thread_the_chat_no_longer_has_starts_a_new_one(chat_api):
+    url, posts, _ = chat_api
+    notifier = ChatNotifier(url, "#checkout-oncall", find_thread=lambda triage: "m99")
+    result = notifier(TRIAGE, "checkout")
+    assert result["thread"] == "m1"
+    assert posts[0]["text"].startswith("@sam [critical]")
+    assert posts[1]["thread"] == "m1"
 
 
 def test_notifier_rejects_non_http_url():

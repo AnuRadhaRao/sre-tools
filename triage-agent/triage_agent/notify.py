@@ -7,12 +7,14 @@ same alert fires again, the new triage goes into the same thread.
 
 In the demo, mock-sources stands in for the team chat and the on-call
 schedule. A failed post is logged and never loses the triage: it is still
-stored and served from GET /triages. Threads are remembered in memory, so
-after an agent restart a repeat alert starts a new thread.
+stored and served from GET /triages. Each stored triage records its thread, so
+after an agent restart a repeat alert still finds its thread in the store. If
+the chat no longer has that thread, a new one is started.
 """
 
 import json
 import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -27,6 +29,9 @@ def format_message(triage: dict) -> str:
     ]
     if triage.get("runbook_steps"):
         lines.append(f"First step: {triage['runbook_steps'][0]}")
+    if history := triage.get("history"):
+        more = f" (+{len(history) - 1} earlier)" if len(history) > 1 else ""
+        lines.append(f"Seen before: {history[0]}{more}")
     if triage.get("log_search_url"):
         lines.append(f"Logs: {triage['log_search_url']}")
     if triage.get("runbook_url"):
@@ -42,16 +47,31 @@ def format_headline(triage: dict, service: str, engineer: str | None) -> str:
     return f"{tag}[{triage['severity']}] {triage['alert']} is firing on {service}. Triage below."
 
 
+def stored_thread(store, lookback: int = 20):
+    """Finds an alert's thread in the triage store: the newest earlier triage with
+    the same fingerprint that was posted to chat."""
+
+    def find(triage: dict) -> str | None:
+        for past in store.recent(triage["alert"], lookback):
+            notification = past.get("notification") or {}
+            if past.get("fingerprint") == triage["fingerprint"] and notification.get("thread"):
+                return notification["thread"]
+        return None
+
+    return find
+
+
 class ChatNotifier:
     """Posts each triage in a per-alert thread in one chat channel."""
 
-    def __init__(self, url: str, channel: str, timeout: float = 3.0):
+    def __init__(self, url: str, channel: str, timeout: float = 3.0, find_thread=None):
         if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
             raise ValueError(f"notify URL must be http or https, got {url!r}")
         self.url = url.rstrip("/")
         self.channel = channel
         self.timeout = timeout
         self._threads = {}  # alert fingerprint -> thread id
+        self._find_thread = find_thread  # fallback after a restart, e.g. stored_thread(store)
         self._lock = threading.Lock()
 
     def _call(self, path: str, body: dict | None = None) -> dict:
@@ -80,13 +100,22 @@ class ChatNotifier:
     def __call__(self, triage: dict, service: str) -> dict:
         """Post the triage; returns where it went and who was tagged."""
         engineer = self.on_call(service)
+        fingerprint = triage["fingerprint"]
         with self._lock:  # one thread per alert, even when two triages land at once
-            thread = self._threads.get(triage["fingerprint"])
+            thread = self._threads.get(fingerprint)
+            if thread is None and self._find_thread:
+                thread = self._find_thread(triage)
+            if thread is not None:
+                try:
+                    # A repeat alert: tag the on-call engineer again, first thing in the thread.
+                    tag = f"@{engineer} " if engineer else ""
+                    self._post(service, f"{tag}{triage['alert']} fired again.", thread)
+                except urllib.error.HTTPError as err:
+                    if err.code != 404:
+                        raise
+                    thread = None  # the chat no longer has that thread
             if thread is None:
                 thread = self._post(service, format_headline(triage, service, engineer))
-                self._threads[triage["fingerprint"]] = thread
-            elif engineer:
-                # A repeat alert: tag the on-call engineer again, first thing in the reply.
-                self._post(service, f"@{engineer} {triage['alert']} fired again.", thread)
+            self._threads[fingerprint] = thread
         self._post(service, format_message(triage), thread)
         return {"channel": self.channel, "thread": thread, "tagged": engineer}

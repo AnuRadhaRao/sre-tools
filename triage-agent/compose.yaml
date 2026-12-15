@@ -27,6 +27,8 @@ services:
       # Each triage is posted to this channel as soon as it's ready.
       NOTIFY_URL: http://mock-sources:8080
       NOTIFY_CHANNEL: "#checkout-oncall"
+      # Triages older than this many days are deleted every hour; 0 keeps them forever.
+      TRIAGE_RETENTION_DAYS: "120"
     ports:
       - "8080:8080"
     depends_on:

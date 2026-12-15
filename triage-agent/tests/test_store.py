@@ -1,5 +1,6 @@
 import os
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 
@@ -50,6 +51,18 @@ def test_store_returns_triages_in_insertion_order(store):
     store.add(first)
     store.add(second)
     assert store.all() == [first, second]
+
+
+def test_purge_deletes_triages_created_before_the_cutoff(store):
+    old, new = triage("A"), triage("B")
+    old["created_at"] = "2026-08-01T00:00:00+00:00"
+    new["created_at"] = "2026-12-01T00:00:00+00:00"
+    store.add(old)
+    store.add(new)
+    cutoff = datetime(2026, 9, 1, tzinfo=timezone.utc)
+    assert store.purge(cutoff) == 1
+    assert store.all() == [new]
+    assert store.purge(cutoff) == 0
 
 
 def test_empty_store_returns_empty_list(store):

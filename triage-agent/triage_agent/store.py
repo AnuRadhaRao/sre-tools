@@ -2,11 +2,13 @@
 
 import json
 import threading
+from datetime import datetime
 from importlib import resources
 from typing import Protocol
 
 
 class Store(Protocol):
+    def purge(self, older_than: datetime) -> int: ...
     def add(self, item: dict) -> None: ...
     def all(self) -> list[dict]: ...
 
@@ -17,6 +19,14 @@ class MemoryStore:
     def __init__(self):
         self._lock = threading.Lock()
         self._items: list[dict] = []
+
+    def purge(self, older_than: datetime) -> int:
+        """Delete triages created before `older_than`; returns how many went."""
+        with self._lock:
+            kept = [t for t in self._items if datetime.fromisoformat(t["created_at"]) >= older_than]
+            deleted = len(self._items) - len(kept)
+            self._items = kept
+        return deleted
 
     def add(self, item: dict) -> None:
         with self._lock:
@@ -45,6 +55,11 @@ class PostgresStore:
         schema = resources.files(__package__).joinpath("schema.sql").read_text()
         with self._connect() as conn:
             conn.execute(schema)
+
+    def purge(self, older_than: datetime) -> int:
+        """Delete triages created before `older_than`; returns how many went."""
+        with self._connect() as conn:
+            return conn.execute("DELETE FROM triages WHERE created_at < %s", (older_than,)).rowcount
 
     def add(self, item: dict) -> None:
         with self._connect() as conn:

@@ -41,6 +41,17 @@ def test_message_leaves_out_what_the_triage_lacks():
     assert len(format_message(bare).splitlines()) == 2
 
 
+def test_message_says_what_fixed_it_before():
+    item = {
+        **TRIAGE,
+        "resolved_tickets": ["SUP-0998 (closed 2026-12-15): Promo. Fix: y"],
+        "fixed_before": "SUP-0951 (closed 2026-11-24): Payments failing. Fix: x",
+    }
+    lines = format_message(item).splitlines()
+    assert "Fixed before: SUP-0951 (closed 2026-11-24): Payments failing. Fix: x" in lines
+    assert not any("SUP-0998" in line for line in lines)  # another alert's fix stays out
+
+
 def test_headline_tags_the_engineer_first():
     assert format_headline(TRIAGE, "checkout", "sam") == (
         "@sam [critical] CheckoutHigh5xxRate is firing on checkout. Triage below."

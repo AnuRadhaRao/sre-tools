@@ -4,7 +4,7 @@ import sys
 import threading
 
 from . import retention
-from .chat_tickets import Chat, Tickets
+from .chat_tickets import Chat, ResolvedTickets, Tickets
 from .history import PastTriages
 from .logs import ElasticsearchLogs
 from .model import StubModel
@@ -35,6 +35,7 @@ def make_sources(store: Store) -> dict:
         sources["chat"] = Chat(chat_url)
     if tickets_url := os.environ.get("TICKETS_URL"):
         sources["tickets"] = Tickets(tickets_url)
+        sources["resolved_tickets"] = ResolvedTickets(tickets_url)
     return sources
 
 

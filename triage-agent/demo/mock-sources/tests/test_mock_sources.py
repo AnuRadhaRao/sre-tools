@@ -130,3 +130,42 @@ def test_bad_post_is_400(app, body):
 
 def test_post_elsewhere_is_404(app):
     assert post(f"{app}/tickets", {})[0] == 404
+
+
+def test_resolved_tickets_have_fixes_and_respect_the_window(app):
+    code, body = get(f"{app}/tickets/resolved?service=checkout&days=120")
+    assert code == 200
+    assert [t["id"] for t in body["tickets"]] == ["SUP-0998", "SUP-0951", "SUP-0874"]
+    assert body["tickets"][1] == {
+        "id": "SUP-0951",
+        "alert": "CheckoutHigh5xxRate",
+        "title": "Payments failing for most customers",
+        "resolution": (
+            "Payment gateway degraded in us-east; switched the gateway region to us-west,"
+            " then back once the provider recovered."
+        ),
+        "closed_at": "2026-11-17T12:00:00+00:00",
+    }
+    # SUP-0412 was closed 150 days ago, so only a wider window shows it.
+    wide = get(f"{app}/tickets/resolved?service=checkout&days=200")[1]["tickets"]
+    assert wide[-1]["id"] == "SUP-0412"
+
+
+def test_resolved_tickets_raised_by_the_alert_come_first(app):
+    url = f"{app}/tickets/resolved?service=checkout&days=120&alert=CheckoutHigh5xxRate"
+    tickets = get(url)[1]["tickets"]
+    assert [(t["id"], t["alert"]) for t in tickets] == [
+        ("SUP-0951", "CheckoutHigh5xxRate"),
+        ("SUP-0874", "CheckoutHigh5xxRate"),
+        ("SUP-0998", None),
+    ]
+
+
+def test_open_tickets_ignore_old_closed_ones(app):
+    ids = [t["id"] for t in get(f"{app}/tickets?service=checkout&minutes=1440")[1]["tickets"]]
+    assert ids == ["SUP-1042", "SUP-1041", "SUP-1039"]
+
+
+@pytest.mark.parametrize("query", ["service=checkout&days=0", "service=checkout&days=x", "days=5"])
+def test_bad_resolved_query_is_400(app, query):
+    assert get(f"{app}/tickets/resolved?{query}")[0] == 400

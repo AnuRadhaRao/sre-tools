@@ -2,6 +2,10 @@
 
 GET /chat?service=&minutes=     channel messages about a service from the last N minutes
 GET /tickets?service=&minutes=  open customer tickets for a service from the last N minutes
+GET /tickets/resolved?service=&days=&alert=
+                                tickets for a service closed in the last N days, with how
+                                they were fixed: those raised by `alert` first, then the
+                                rest, each most recently closed first
 GET /oncall?service=            who is on call for a service
 POST /chat                      post {"service", "channel", "author", "text"}, plus
                                 "thread": <id> to reply in a thread; answers the new id
@@ -62,6 +66,32 @@ def select(items: list, service: str, minutes: int, now: datetime, open_only=Fal
     return found
 
 
+def resolved(tickets: list, service: str, days: int, now: datetime, alert: str = "") -> list:
+    """Closed tickets for one service from the last `days`: those raised by `alert`
+    first, then the rest, each group most recently closed first."""
+    found = []
+
+    def order(t):
+        return (not alert or t.get("alert") != alert, t.get("closed_days_ago", 0))
+
+    for t in sorted(tickets, key=order):
+        if t["service"] != service or t.get("status") != "closed":
+            continue
+        if t.get("closed_days_ago", 0) > days or not t.get("resolution"):
+            continue
+        closed = now - timedelta(days=t["closed_days_ago"])
+        found.append(
+            {
+                "id": t["id"],
+                "alert": t.get("alert"),
+                "title": t["title"],
+                "resolution": t["resolution"],
+                "closed_at": closed.isoformat(timespec="seconds"),
+            }
+        )
+    return found
+
+
 def parse_post(raw: bytes) -> dict:
     """A posted chat message, or ValueError saying what is wrong with it."""
     body = json.loads(raw or b"null")
@@ -104,6 +134,8 @@ def make_server(port: int, data: dict, clock=lambda: datetime.now(UTC)) -> Threa
                 return self._send(200, {"service": service, "engineer": data["oncall"][service]})
             if url.path == "/chat/thread":
                 return self._thread(query.get("id", [""])[0])
+            if url.path == "/tickets/resolved":
+                return self._resolved(query)
             if url.path not in ("/chat", "/tickets"):
                 return self._send(404, {"error": "not found"})
             service = query.get("service", [""])[0]
@@ -119,6 +151,18 @@ def make_server(port: int, data: dict, clock=lambda: datetime.now(UTC)) -> Threa
                 body = {"messages": select(messages, service, minutes, clock())}
             else:
                 body = {"tickets": select(data["tickets"], service, minutes, clock(), True)}
+            self._send(200, body)
+
+        def _resolved(self, query):
+            service = query.get("service", [""])[0]
+            try:
+                days = int(query.get("days", ["120"])[0])
+            except ValueError:
+                days = -1
+            if not service or not 0 < days <= 365:
+                return self._send(400, {"error": "pass ?service= and ?days= between 1 and 365"})
+            alert = query.get("alert", [""])[0]
+            body = {"tickets": resolved(data["tickets"], service, days, clock(), alert)}
             self._send(200, body)
 
         def _thread(self, message_id):

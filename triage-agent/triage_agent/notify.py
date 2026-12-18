@@ -25,14 +25,20 @@ def format_message(triage: dict) -> str:
     """The triage as a short chat message, most useful line first."""
     lines = [
         f"Impact: {triage['impact']}",
-        f"Likely cause: {triage['likely_cause']}",
     ]
+    causes = triage.get("likely_causes") or [triage["likely_cause"]]
+    if len(causes) == 1:
+        lines.append(f"Likely cause: {causes[0]}")
+    else:
+        lines.append("Likely causes:")
+        lines.extend(f"{rank}. {cause}" for rank, cause in enumerate(causes, 1))
     if triage.get("runbook_steps"):
         lines.append(f"First step: {triage['runbook_steps'][0]}")
     if history := triage.get("history"):
         more = f" (+{len(history) - 1} earlier)" if len(history) > 1 else ""
         lines.append(f"Seen before: {history[0]}{more}")
-    if fixed := triage.get("fixed_before"):
+    fixed = triage.get("fixed_before")
+    if fixed and not any(fixed in cause for cause in causes):  # don't say it twice
         lines.append(f"Fixed before: {fixed}")
     if triage.get("log_search_url"):
         lines.append(f"Logs: {triage['log_search_url']}")

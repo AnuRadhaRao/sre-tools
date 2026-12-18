@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from triage_agent.alerts import Alert
-from triage_agent.model import StubModel
+from triage_agent.model import RuleModel
 from triage_agent.runbooks import Runbooks, parse_steps
 from triage_agent.triage import triage
 
@@ -67,7 +67,7 @@ def test_the_checkout_runbook_has_steps():
 def test_triage_includes_the_runbook_steps(runbook_server):
     base, seen = runbook_server
     alert = replace(ALERT, runbook_url=f"{base}/checkout-5xx.md")
-    result = triage(alert, StubModel(), {"runbook": Runbooks(base)})
+    result = triage(alert, RuleModel(), {"runbook": Runbooks(base)})
     assert seen == ["/checkout-5xx.md"]
     assert result.runbook_steps == parse_steps(RUNBOOK)
     assert result.sources_missing == []
@@ -75,7 +75,7 @@ def test_triage_includes_the_runbook_steps(runbook_server):
 
 def test_no_runbook_url_is_not_a_failure(runbook_server):
     base, seen = runbook_server
-    result = triage(ALERT, StubModel(), {"runbook": Runbooks(base)})
+    result = triage(ALERT, RuleModel(), {"runbook": Runbooks(base)})
     assert seen == [] and result.runbook_steps == [] and result.sources_missing == []
 
 
@@ -86,7 +86,7 @@ def test_no_runbook_url_is_not_a_failure(runbook_server):
 def test_urls_outside_the_runbooks_address_are_not_fetched(runbook_server, url):
     base, seen = runbook_server
     alert = replace(ALERT, runbook_url=url.format(base=base))
-    result = triage(alert, StubModel(), {"runbook": Runbooks(base)})
+    result = triage(alert, RuleModel(), {"runbook": Runbooks(base)})
     assert seen == []
     assert result.sources_missing == ["runbook"]
 
@@ -94,7 +94,7 @@ def test_urls_outside_the_runbooks_address_are_not_fetched(runbook_server, url):
 def test_missing_runbook_is_listed_as_missing(runbook_server):
     base, _ = runbook_server
     alert = replace(ALERT, runbook_url=f"{base}/nope.md")
-    result = triage(alert, StubModel(), {"runbook": Runbooks(base)})
+    result = triage(alert, RuleModel(), {"runbook": Runbooks(base)})
     assert result.sources_missing == ["runbook"]
 
 

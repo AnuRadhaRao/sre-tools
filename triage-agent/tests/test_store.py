@@ -23,7 +23,7 @@ def triage(alert="CheckoutHigh5xxRate"):
         "top_errors": ["e"],
         "runbook_steps": [],
         "sources_missing": [],
-        "model": "stub",
+        "model": "rules",
         "created_at": "2026-11-11T22:00:00+00:00",
     }
 

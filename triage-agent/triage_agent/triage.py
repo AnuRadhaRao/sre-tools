@@ -17,6 +17,7 @@ class Triage:
     runbook_url: str | None
     impact: str
     likely_cause: str
+    likely_causes: list
     top_errors: list
     runbook_steps: list
     sources_missing: list
@@ -71,6 +72,8 @@ def triage(
             f"model {model.name} returned fields {sorted(summary)}, "
             f"expected {sorted(SUMMARY_FIELDS)}"
         )
+    if not summary["likely_causes"] or summary["likely_cause"] != summary["likely_causes"][0]:
+        raise ValueError(f"model {model.name} must rank at least one cause, first one first")
     return Triage(
         alert=alert.name,
         fingerprint=alert.fingerprint,

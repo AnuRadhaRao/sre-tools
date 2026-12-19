@@ -2,7 +2,7 @@
 
 A service that receives an alert and returns a short triage summary for the on-call engineer: impact, likely cause, top errors and runbook steps.
 
-It's a personal project. The goal is an AI agent that pulls together chat history, customer tickets, logs and the runbook for an incoming alert, so the on-call engineer can triage quickly. All the data in this repo is made up. I'm also using it to practise the ideas from TechWorld with Nana's [Docker Tutorial for Beginners](https://www.youtube.com/playlist?list=PLy7NrYWoggjwPggqtFsI_zMAwvG0SqYCb) playlist.
+It's a personal project. The goal is an on-call triage agent that pulls together chat history, customer tickets, logs and the runbook for an incoming alert, so the on-call engineer can triage quickly. All the data in this repo is made up. I'm also using it to practise the ideas from TechWorld with Nana's [Docker Tutorial for Beginners](https://www.youtube.com/playlist?list=PLy7NrYWoggjwPggqtFsI_zMAwvG0SqYCb) playlist.
 
 ## What works today
 

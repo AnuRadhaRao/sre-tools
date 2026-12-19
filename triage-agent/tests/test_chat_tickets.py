@@ -7,7 +7,7 @@ import pytest
 
 from triage_agent.alerts import Alert
 from triage_agent.chat_tickets import Chat, ResolvedTickets, Tickets
-from triage_agent.model import StubModel
+from triage_agent.model import RuleModel
 from triage_agent.triage import triage
 
 MESSAGES = [
@@ -114,7 +114,7 @@ def test_triage_shows_chat_tickets_and_impact(fake_api):
     url, _ = fake_api
     result = triage(
         make_alert(service="checkout"),
-        StubModel(),
+        RuleModel(),
         {"chat": Chat(url), "tickets": Tickets(url)},
     )
     assert result.impact == "7 open customer ticket(s); severity critical"
@@ -132,7 +132,7 @@ def test_one_source_down_does_not_hide_the_other(fake_api):
     url, _ = fake_api
     result = triage(
         make_alert(service="checkout"),
-        StubModel(),
+        RuleModel(),
         {"chat": Chat("http://127.0.0.1:9", timeout=0.5), "tickets": Tickets(url)},
     )
     assert result.sources_missing == ["chat"]

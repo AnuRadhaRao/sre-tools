@@ -4,7 +4,7 @@ import time
 import pytest
 
 from triage_agent.alerts import parse_alertmanager
-from triage_agent.model import StubModel
+from triage_agent.model import RuleModel
 from triage_agent.triage import triage
 
 
@@ -13,7 +13,7 @@ def alert(alert_payload):
     return parse_alertmanager(alert_payload)[0]
 
 
-def test_stub_triage_uses_context(alert):
+def test_rule_triage_uses_context(alert):
     sources = {
         "logs": lambda a: {
             "top_errors": ["TimeoutError: db pool exhausted", "HTTP 502 from payments"]
@@ -21,8 +21,12 @@ def test_stub_triage_uses_context(alert):
         "tickets": lambda a: {"tickets": ["CUST-1", "CUST-2"]},
         "runbook": lambda a: {"runbook_steps": ["Check db pool size", "Restart checkout"]},
     }
-    result = triage(alert, StubModel(), sources)
-    assert result.likely_cause == "TimeoutError: db pool exhausted"
+    result = triage(alert, RuleModel(), sources)
+    assert result.likely_causes == [
+        "TimeoutError: db pool exhausted (most common error in the logs)",
+        "HTTP 502 from payments (2nd most common error in the logs)",
+    ]
+    assert result.likely_cause == result.likely_causes[0]
     assert result.impact.startswith("2 open customer ticket(s)")
     assert result.runbook_steps == ["Check db pool size", "Restart checkout"]
     assert result.sources_missing == []
@@ -32,7 +36,7 @@ def test_failing_source_is_reported_not_fatal(alert):
     def broken(_):
         raise ConnectionError("chat is down")
 
-    result = triage(alert, StubModel(), {"chat": broken})
+    result = triage(alert, RuleModel(), {"chat": broken})
     assert result.sources_missing == ["chat"]
     assert result.likely_cause == alert.description
 
@@ -46,6 +50,15 @@ def test_rejects_model_output_with_wrong_fields(alert):
 
     with pytest.raises(ValueError, match="expected"):
         triage(alert, BadModel())
+
+
+def test_rejects_summary_without_a_ranked_cause(alert):
+    class Unranked(RuleModel):
+        def summarize(self, alert, context):
+            return {**super().summarize(alert, context), "likely_causes": []}
+
+    with pytest.raises(ValueError, match="rank at least one cause"):
+        triage(alert, Unranked())
 
 
 def test_sources_are_asked_in_parallel(alert):
@@ -62,7 +75,7 @@ def test_sources_are_asked_in_parallel(alert):
         "tickets": slow({"tickets": ["CUST-1"]}),
     }
     start = time.monotonic()
-    result = triage(alert, StubModel(), sources)
+    result = triage(alert, RuleModel(), sources)
     # One after another this takes 0.9s; at the same time, about 0.3s.
     assert time.monotonic() - start < 0.6
     assert result.sources_missing == []
@@ -81,7 +94,7 @@ def test_slow_source_is_missing_and_does_not_hold_up_triage(alert):
         "tickets": lambda a: {"tickets": ["CUST-1"]},
     }
     start = time.monotonic()
-    result = triage(alert, StubModel(), sources, sources_timeout=0.2)
+    result = triage(alert, RuleModel(), sources, sources_timeout=0.2)
     elapsed = time.monotonic() - start
     release.set()
     assert elapsed < 1

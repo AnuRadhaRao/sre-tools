@@ -1,6 +1,6 @@
 from triage_agent.alerts import parse_alertmanager
 from triage_agent.history import PastTriages
-from triage_agent.model import StubModel
+from triage_agent.model import RuleModel
 from triage_agent.notify import format_message
 from triage_agent.store import MemoryStore
 from triage_agent.triage import triage
@@ -31,10 +31,10 @@ def test_first_triage_has_no_history_and_second_sees_the_first(alert_payload):
     store = MemoryStore()
     alert = parse_alertmanager(alert_payload)[0]
     sources = {"history": PastTriages(store)}
-    first = triage(alert, StubModel(), sources).to_dict()
+    first = triage(alert, RuleModel(), sources).to_dict()
     assert first["history"] == []
     store.add(first)
-    second = triage(alert, StubModel(), sources).to_dict()
+    second = triage(alert, RuleModel(), sources).to_dict()
     assert second["history"] == [f"{first['created_at']}: {first['likely_cause']}"]
 
 

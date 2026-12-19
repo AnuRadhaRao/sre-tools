@@ -84,6 +84,19 @@ case "$fixed" in
   *) echo "FAIL: the triage has no fix from an earlier $ALERT ticket" >&2; exit 1 ;;
 esac
 
+# The triage ranks its likely causes. This alert was fixed before, so that fix
+# must be one of them.
+find_triage | python3 -c '
+import json, sys
+t = json.load(sys.stdin)
+causes = t["likely_causes"]
+if not causes or t["likely_cause"] != causes[0]:
+    sys.exit("FAIL: the triage has no ranked likely causes")
+if not any(c.startswith("Same as last time: SUP-") for c in causes):
+    sys.exit("FAIL: the earlier fix is not among the likely causes")
+print(f"ok: {len(causes)} ranked likely causes, first: {causes[0][:60]}")
+' || exit 1
+
 # The agent opens a thread for the alert in the on-call channel: the first post
 # tags the on-call engineer, and the triage is the reply.
 thread=$(find_triage | python3 -c '

@@ -6,7 +6,7 @@ import pytest
 
 from triage_agent.alerts import Alert
 from triage_agent.logs import ElasticsearchLogs
-from triage_agent.model import StubModel
+from triage_agent.model import RuleModel
 from triage_agent.triage import triage
 
 ES_RESPONSE = {
@@ -95,7 +95,7 @@ def test_alert_without_service_label_skips_the_search(fake_es):
 
 def test_triage_uses_the_most_common_error_as_likely_cause(fake_es):
     url, _ = fake_es
-    result = triage(make_alert(service="checkout"), StubModel(), {"logs": ElasticsearchLogs(url)})
+    result = triage(make_alert(service="checkout"), RuleModel(), {"logs": ElasticsearchLogs(url)})
     assert result.likely_cause.startswith("PaymentGatewayTimeout")
     assert len(result.top_errors) == 2
     assert result.sources_missing == []
@@ -103,7 +103,7 @@ def test_triage_uses_the_most_common_error_as_likely_cause(fake_es):
 
 def test_unreachable_elasticsearch_is_reported_as_missing():
     logs = ElasticsearchLogs("http://127.0.0.1:9", timeout=0.5)
-    result = triage(make_alert(service="checkout"), StubModel(), {"logs": logs})
+    result = triage(make_alert(service="checkout"), RuleModel(), {"logs": logs})
     assert result.sources_missing == ["logs"]
     assert result.top_errors == []
     assert result.log_search_url is None

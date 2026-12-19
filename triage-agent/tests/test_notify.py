@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from triage_agent.model import StubModel
+from triage_agent.model import RuleModel
 from triage_agent.notify import ChatNotifier, format_headline, format_message, stored_thread
 from triage_agent.server import make_server
 from triage_agent.store import MemoryStore
@@ -33,6 +33,22 @@ def test_message_leads_with_impact_then_what_to_do():
         "Runbook: http://runbooks/checkout-5xx.md",
         "Couldn't reach: chat",
     ]
+
+
+def test_message_numbers_ranked_causes():
+    ranked = {**TRIAGE, "likely_causes": ["Gateway timing out (top error)", "Inventory down"]}
+    lines = format_message(ranked).splitlines()
+    assert lines[1:4] == [
+        "Likely causes:",
+        "1. Gateway timing out (top error)",
+        "2. Inventory down",
+    ]
+
+
+def test_fix_already_among_the_causes_is_not_repeated():
+    fix = "SUP-1 (closed 2026-11-27): Payments failing. Fix: switched region."
+    ranked = {**TRIAGE, "fixed_before": fix, "likely_causes": ["E1", f"Same as last time: {fix}"]}
+    assert not any(line.startswith("Fixed before") for line in format_message(ranked).splitlines())
 
 
 def test_message_leaves_out_what_the_triage_lacks():
@@ -176,7 +192,7 @@ def test_notifier_rejects_non_http_url():
 
 def run_agent(notify):
     store = MemoryStore()
-    srv = make_server(0, StubModel(), store, notify=notify)
+    srv = make_server(0, RuleModel(), store, notify=notify)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, store
 

@@ -12,6 +12,7 @@ class Store(Protocol):
     def add(self, item: dict) -> None: ...
     def all(self) -> list[dict]: ...
     def recent(self, alert: str, limit: int) -> list[dict]: ...
+    def since(self, start: datetime) -> list[dict]: ...
 
 
 class MemoryStore:
@@ -42,6 +43,12 @@ class MemoryStore:
         with self._lock:
             found = [t for t in self._items if t["alert"] == alert]
         return sorted(found, key=lambda t: t["created_at"], reverse=True)[:limit]
+
+    def since(self, start: datetime) -> list[dict]:
+        """Triages created at or after `start`, oldest first."""
+        with self._lock:
+            found = [t for t in self._items if datetime.fromisoformat(t["created_at"]) >= start]
+        return sorted(found, key=lambda t: t["created_at"])
 
 
 class PostgresStore:
@@ -94,5 +101,14 @@ class PostgresStore:
                 "SELECT body FROM triages WHERE alert = %s"
                 " ORDER BY created_at DESC, id DESC LIMIT %s",
                 (alert, limit),
+            ).fetchall()
+        return [row[0] for row in rows]
+
+    def since(self, start: datetime) -> list[dict]:
+        """Triages created at or after `start`, oldest first (served by the created_at index)."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT body FROM triages WHERE created_at >= %s ORDER BY created_at, id",
+                (start,),
             ).fetchall()
         return [row[0] for row in rows]

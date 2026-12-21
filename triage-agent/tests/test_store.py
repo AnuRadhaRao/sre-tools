@@ -65,6 +65,17 @@ def test_purge_deletes_triages_created_before_the_cutoff(store):
     assert store.purge(cutoff) == 0
 
 
+def test_since_returns_the_window_oldest_first(store):
+    before, late, early = triage("A"), triage("B"), triage("C")
+    before["created_at"] = "2026-12-21T09:59:59+00:00"
+    late["created_at"] = "2026-12-21T21:00:00+00:00"
+    early["created_at"] = "2026-12-21T10:00:00+00:00"
+    for t in (before, late, early):
+        store.add(t)
+    start = datetime(2026, 12, 21, 10, tzinfo=timezone.utc)
+    assert [t["alert"] for t in store.since(start)] == ["C", "B"]
+
+
 def test_empty_store_returns_empty_list(store):
     assert store.all() == []
 

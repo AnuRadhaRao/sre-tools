@@ -116,6 +116,17 @@ if not t["root"]["text"].startswith("@sam ") or not t["replies"]:
 ' || exit 1
 echo "ok: triage posted in thread $thread, tagging @sam"
 
+# The shift handoff lists the alert and gives the next on-call something to do.
+curl -fsS "$AGENT/handoff?hours=1" | python3 -c '
+import json, sys
+h = json.load(sys.stdin)
+alerts = [a["alert"] for a in h["alerts"]]
+items = len(h["action_items"])
+if sys.argv[1] not in alerts or not items:
+    sys.exit(f"FAIL: handoff lists {alerts} with {items} action items")
+print(f"ok: handoff lists {alerts} with {items} action item(s)")
+' "$ALERT" || exit 1
+
 echo "Restarting the agent: the triage must come back from Postgres"
 docker compose restart agent >/dev/null 2>&1
 docker compose up -d --wait agent >/dev/null 2>&1

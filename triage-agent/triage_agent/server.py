@@ -1,7 +1,10 @@
 import json
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 from .alerts import parse_alertmanager
+from .handoff import build_handoff, parse_hours
 from .store import Store
 from .triage import DEFAULT_SOURCES_TIMEOUT, triage
 
@@ -22,6 +25,13 @@ def make_server(
                 self._send(200, {"status": "ok"})
             elif self.path == "/triages":
                 self._send(200, store.all())
+            elif urlsplit(self.path).path == "/handoff":
+                query = parse_qs(urlsplit(self.path).query)
+                try:
+                    hours = parse_hours(query.get("hours", [None])[0])
+                except ValueError as exc:
+                    return self._send(400, {"error": str(exc)})
+                self._send(200, build_handoff(store, hours, datetime.now(timezone.utc)))
             else:
                 self._send(404, {"error": "not found"})
 

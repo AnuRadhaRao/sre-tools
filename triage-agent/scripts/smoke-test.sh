@@ -4,7 +4,8 @@
 # agent and checks the triage is still there, so it came from Postgres. It also
 # checks the triage carries the steps from the alert's runbook, the open and
 # resolved customer tickets from mock-sources, and that it was posted in a
-# thread in the on-call channel that tags the on-call engineer.
+# thread in the on-call channel that tags the on-call engineer, and that the
+# terminal CLI shows it.
 #
 # Run it against a fresh stack:
 #   docker compose up -d --build --wait && scripts/smoke-test.sh
@@ -126,6 +127,13 @@ if sys.argv[1] not in alerts or not items:
     sys.exit(f"FAIL: handoff lists {alerts} with {items} action items")
 print(f"ok: handoff lists {alerts} with {items} action item(s)")
 ' "$ALERT" || exit 1
+
+# The terminal CLI, run inside the agent container, shows the same triage.
+latest=$(docker compose exec -T agent python -m triage_agent.cli latest --alert "$ALERT") || {
+  echo "FAIL: triage CLI could not show the latest $ALERT triage" >&2; exit 1; }
+printf '%s\n' "$latest" | grep -q "^Impact: " || {
+  echo "FAIL: triage CLI output has no Impact line" >&2; exit 1; }
+echo "ok: triage CLI shows the latest $ALERT triage"
 
 echo "Restarting the agent: the triage must come back from Postgres"
 docker compose restart agent >/dev/null 2>&1

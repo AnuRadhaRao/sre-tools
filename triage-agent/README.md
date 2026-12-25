@@ -194,12 +194,16 @@ Security is turned off in Elasticsearch so the demo needs no certificates or pas
 
 ## Image registry
 
-The image is never published to a public registry. It's kept in a private Docker Hub repository, `anuradhaarao12/devopslearning`. That one repository holds images for several projects, so tags are prefixed with the project name.
+The image is never published to a public registry. It's kept in a private Docker Hub repository, `anuradhaarao12/devopslearning`. That one repository holds images for several projects, so tags are prefixed with the project name: `triage-agent-<version>`.
+
+The version lives in [`VERSION`](VERSION), so a release starts as a reviewed change to that file. [`scripts/release.sh`](scripts/release.sh) builds the image, tags it, and checks that its labels name the version and the git commit it was built from. It refuses a malformed version or uncommitted changes, so a label always points at real code. Without `--push` it's a dry run.
 
 ```sh
+scripts/release.sh            # build and tag anuradhaarao12/devopslearning:triage-agent-0.1.0
 docker login
-docker tag triage-agent:dev anuradhaarao12/devopslearning:triage-agent-0.1.0
-docker push anuradhaarao12/devopslearning:triage-agent-0.1.0
+scripts/release.sh --push     # build, tag and push it
+docker image inspect anuradhaarao12/devopslearning:triage-agent-0.1.0 \
+  --format '{{json .Config.Labels}}'
 ```
 
 Pulling it needs Docker Hub credentials with access to that repository.

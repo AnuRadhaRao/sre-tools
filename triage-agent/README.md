@@ -9,6 +9,12 @@ It's a personal project. The goal is an on-call triage agent that pulls together
 - `POST /webhook/alertmanager` accepts an [Alertmanager webhook](https://prometheus.io/docs/alerting/latest/configuration/#webhook_config) body, triages each firing alert, and returns the results. Resolved alerts are skipped.
 - `GET /triages` lists stored triages, oldest first. With `DATABASE_URL` set they're kept in Postgres and survive restarts; without it they're held in memory.
 - **Shift handoff:** `GET /handoff?hours=12` summarizes the last `hours` (1 to 72, default 12) for the next on-call engineer ([`handoff.py`](triage_agent/handoff.py)). It lists each alert that fired, how often, its latest likely cause and its chat thread, then numbered action items from plain rules: an alert that fired more than once needs a lasting fix; open customer tickets need a reply; an alert that fired in the last hour may still be going; a source that couldn't be reached left a triage incomplete; a triage that wasn't posted to chat may not have been seen. `text` holds the whole handoff as a chat message ready to paste. Resolved alerts aren't tracked yet, so "still going" is a check, not a fact.
+- **Terminal CLI:** `python3 -m triage_agent.cli` reads the agent from the on-call engineer's laptop ([`cli.py`](triage_agent/cli.py)). It needs only Python 3.10 or later, no installs: run it from this folder.
+  - `latest [--alert NAME]` prints the newest triage the way it was posted to chat.
+  - `list [--alert NAME]` prints one line per stored triage: when, severity, alert and likely cause.
+  - `handoff [--hours 12]` prints the shift handoff message, ready to paste.
+
+  `TRIAGE_URL` (or `--url`) picks the agent, default `http://127.0.0.1:8080`, the port Compose publishes. It exits 1 when there's nothing to show and 2 when the agent can't be reached or rejects the request, so it fits in scripts.
 - `GET /healthz` returns `200 {"status": "ok"}` while the process is serving.
 - **Ranked likely causes:** each triage lists up to 3 `likely_causes`, most likely first, each with the reason it's there, and `likely_cause` is the first of them ([`model.py`](triage_agent/model.py)). They're ranked by plain rules, with no AI model, so the same evidence always gives the same list:
   1. an error that is in the logs now and was also blamed in an earlier triage of the same alert;

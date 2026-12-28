@@ -1,0 +1,79 @@
+# Runs a released triage-agent image from the private registry, with its
+# Postgres store and nothing else: no demo services, no build. Point the
+# agent's *_URL settings at real sources in .env to turn them on.
+#
+#   docker login
+#   docker compose -f compose.deploy.yaml up -d --wait
+#
+# The image tag comes from TRIAGE_VERSION (default: the VERSION file's release).
+# Both containers run with a read-only root filesystem, no added privileges,
+# only the Linux capabilities they need, and memory and CPU limits.
+name: triage-deploy
+
+x-hardened: &hardened
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+
+services:
+  agent:
+    <<: *hardened
+    image: anuradhaarao12/devopslearning:triage-agent-${TRIAGE_VERSION:-0.1.0}
+    pull_policy: missing
+    environment:
+      DATABASE_URL: postgresql://triage:${POSTGRES_PASSWORD:?copy .env.example to .env}@postgres:5432/triage
+      TRIAGE_RETENTION_DAYS: ${TRIAGE_RETENTION_DAYS:-120}
+      # Each source is off until its address is set.
+      ELASTICSEARCH_URL: ${ELASTICSEARCH_URL:-}
+      KIBANA_URL: ${KIBANA_URL:-}
+      RUNBOOKS_URL: ${RUNBOOKS_URL:-}
+      CHAT_URL: ${CHAT_URL:-}
+      TICKETS_URL: ${TICKETS_URL:-}
+      NOTIFY_URL: ${NOTIFY_URL:-}
+      NOTIFY_CHANNEL: ${NOTIFY_CHANNEL:-#oncall}
+    # The agent writes nothing to disk, so it needs no capabilities at all.
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:size=16m
+    # Only this machine can reach the API; put a proxy in front to expose it.
+    ports:
+      - "127.0.0.1:8080:8080"
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+          cpus: "0.5"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    <<: *hardened
+    image: postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+    environment:
+      POSTGRES_DB: triage
+      POSTGRES_USER: triage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+    # The entrypoint starts as root to own the data directory, then drops to
+    # the postgres user: these are the capabilities that takes.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    tmpfs:
+      - /var/run/postgresql
+      - /tmp
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "triage", "-d", "triage"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "1.0"
+
+volumes:
+  pgdata:

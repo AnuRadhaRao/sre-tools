@@ -208,6 +208,25 @@ docker image inspect anuradhaarao12/devopslearning:triage-agent-0.1.0 \
 
 Pulling it needs Docker Hub credentials with access to that repository.
 
+## Deploy a release
+
+[`compose.deploy.yaml`](compose.deploy.yaml) runs a released image from the registry with its Postgres store, and nothing else: no demo services and no build. The tag comes from `TRIAGE_VERSION` (default `0.1.0`), and each source stays off until its `*_URL` is set in `.env`.
+
+```sh
+docker login
+docker compose -f compose.deploy.yaml up -d --wait
+TRIAGE_VERSION=0.2.0 docker compose -f compose.deploy.yaml up -d --wait   # roll forward, or back
+```
+
+Both containers are locked down:
+
+- the root filesystem is read-only, with a small `tmpfs` for scratch files;
+- `no-new-privileges` is set and all Linux capabilities are dropped. The agent needs none, and Postgres keeps only the five its entrypoint uses to own its data directory and switch to the `postgres` user;
+- memory and CPU are capped (agent 128 MB and half a CPU, Postgres 256 MB and one CPU);
+- the API is published on `127.0.0.1` only, so put a reverse proxy in front to expose it.
+
+The agent still runs as the image's non-root user (uid 10001), and the triages live on the `pgdata` volume, so they survive a restart or a version change.
+
 ## Test
 
 ```sh

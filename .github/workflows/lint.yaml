@@ -1,6 +1,6 @@
 name: Lint
 
-# Rule-based checks for Python, Markdown and Dockerfiles. Each tool reads its
+# Rule-based checks for Python, Markdown, Dockerfiles and the deploy file. Each tool reads its
 # settings from the repo (triage-agent/pyproject.toml, .markdownlint-cli2.yaml,
 # .hadolint.yaml), so CI and pre-commit apply the same rules.
 # It runs on every pull request and push to main, called from the CI workflow
@@ -57,3 +57,38 @@ jobs:
         run: |
           find . -name 'Dockerfile*' -not -path './Github CICD/*' -print0 \
             | xargs -0 -t hadolint --format tty
+
+  # compose.deploy.yaml promises a locked-down deploy (see the README). Docker
+  # applies whatever the file says, so checking the resolved file is enough to
+  # stop an edit from quietly loosening it. No containers are started.
+  deploy-file:
+    name: Deploy file lockdown
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: triage-agent
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check every service stays locked down
+        env:
+          POSTGRES_PASSWORD: lint-only
+        run: |
+          docker compose -f compose.deploy.yaml config --format json | python3 -c '
+          import json, sys
+          allowed_caps = {"agent": [], "postgres": ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]}
+          problems = []
+          for name, svc in json.load(sys.stdin)["services"].items():
+              limits = svc.get("deploy", {}).get("resources", {}).get("limits", {})
+              checks = {
+                  "read-only root filesystem": svc.get("read_only") is True,
+                  "no-new-privileges": "no-new-privileges:true" in (svc.get("security_opt") or []),
+                  "drops ALL capabilities": svc.get("cap_drop") == ["ALL"],
+                  "keeps only its allowed capabilities": sorted(svc.get("cap_add") or []) == allowed_caps.get(name),
+                  "memory and CPU limits": "memory" in limits and "cpus" in limits,
+                  "ports on 127.0.0.1 only": all(p.get("host_ip") == "127.0.0.1" for p in svc.get("ports") or []),
+              }
+              problems += [f"{name}: {check}" for check, ok in checks.items() if not ok]
+              print(f"{name}: {sum(checks.values())}/{len(checks)} checks pass")
+          if problems:
+              sys.exit("FAIL: " + "; ".join(problems))
+          '

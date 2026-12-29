@@ -227,6 +227,8 @@ Both containers are locked down:
 
 The agent still runs as the image's non-root user (uid 10001), and the triages live on the `pgdata` volume, so they survive a restart or a version change.
 
+A lint check in CI reads the resolved deploy file (`docker compose -f compose.deploy.yaml config`) and fails if any service loses one of these settings, so an edit can't quietly loosen it.
+
 ## Test
 
 ```sh

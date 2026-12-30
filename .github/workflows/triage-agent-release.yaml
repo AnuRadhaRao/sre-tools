@@ -40,6 +40,11 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Release
-        run: scripts/release.sh --push | tee "$RUNNER_TEMP/release.log"
+        # Without pipefail the step would take tee's exit code and pass
+        # even when release.sh fails.
+        shell: bash
+        run: |
+          set -o pipefail
+          scripts/release.sh --push | tee "$RUNNER_TEMP/release.log"
       - name: Record the digest in the job summary
         run: grep -E '^(ok:|To deploy)' "$RUNNER_TEMP/release.log" >> "$GITHUB_STEP_SUMMARY"

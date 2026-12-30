@@ -44,7 +44,18 @@ echo "ok: $TAG is labelled version $VERSION, revision $REVISION"
 
 if [ "$PUSH" = yes ]; then
   docker push "$TAG"
+  # The registry's digest for what was just pushed. Unlike the tag, it can't be
+  # moved to another image, so it's what a deploy should pin.
+  digest=$(docker image inspect "$TAG" --format '{{range .RepoDigests}}{{println .}}{{end}}' \
+    | grep "^$REPO@" | head -n 1)
+  digest=${digest#*@}
+  if [ -z "$digest" ]; then
+    echo "FAIL: pushed $TAG but found no registry digest for it" >&2
+    exit 1
+  fi
   echo "ok: pushed $TAG"
+  echo "ok: digest $digest"
+  echo "To deploy exactly this image, set in .env: TRIAGE_VERSION=$VERSION TRIAGE_DIGEST=$digest"
 else
   echo "Dry run: nothing pushed. Run '$0 --push' after 'docker login' to push $TAG"
 fi

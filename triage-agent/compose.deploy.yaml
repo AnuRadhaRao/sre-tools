@@ -5,7 +5,8 @@
 #   docker login
 #   docker compose -f compose.deploy.yaml up -d --wait
 #
-# The image tag comes from TRIAGE_VERSION (default: the VERSION file's release).
+# The image tag comes from TRIAGE_VERSION (default: the VERSION file's release),
+# and TRIAGE_DIGEST, when set, pins it to the exact image that was released.
 # Both containers run with a read-only root filesystem, no added privileges,
 # only the Linux capabilities they need, and memory and CPU limits.
 name: triage-deploy
@@ -19,7 +20,9 @@ x-hardened: &hardened
 services:
   agent:
     <<: *hardened
-    image: anuradhaarao12/devopslearning:triage-agent-${TRIAGE_VERSION:-0.1.0}
+    # TRIAGE_DIGEST (printed by `scripts/release.sh --push`) pins the exact image:
+    # a tag can be pushed over, a digest can't.
+    image: anuradhaarao12/devopslearning:triage-agent-${TRIAGE_VERSION:-0.1.0}${TRIAGE_DIGEST:+@${TRIAGE_DIGEST}}
     pull_policy: missing
     environment:
       DATABASE_URL: postgresql://triage:${POSTGRES_PASSWORD:?copy .env.example to .env}@postgres:5432/triage

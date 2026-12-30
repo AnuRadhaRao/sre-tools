@@ -206,6 +206,8 @@ docker image inspect anuradhaarao12/devopslearning:triage-agent-0.1.0 \
   --format '{{json .Config.Labels}}'
 ```
 
+After a push, the script prints the image's digest (`sha256:…`). A tag can be pushed over, but a digest always names the same image, so set `TRIAGE_DIGEST` to it in `.env` and the deploy file pulls exactly that image, for everyone who uses it.
+
 Pulling it needs Docker Hub credentials with access to that repository.
 
 ## Deploy a release

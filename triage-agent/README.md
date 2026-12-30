@@ -206,6 +206,10 @@ docker image inspect anuradhaarao12/devopslearning:triage-agent-0.1.0 \
   --format '{{json .Config.Labels}}'
 ```
 
+With `--push` it builds the image for both `linux/amd64` and `linux/arm64`, so it runs natively on Intel machines and Apple silicon, and it refuses to push over a tag that's already in the registry: a new release always needs a new `VERSION`.
+
+Releases normally come from CI, not a laptop. The [`Release triage-agent`](../.github/workflows/triage-agent-release.yaml) workflow runs `scripts/release.sh --push` when a change to `VERSION` lands on `main` (so it has already passed every check), or by hand from the Actions tab, and writes the digest into the job summary. It needs two repository secrets: `DOCKERHUB_USERNAME`, and `DOCKERHUB_TOKEN`, a Docker Hub personal access token with Read & Write access.
+
 After a push, the script prints the image's digest (`sha256:…`). A tag can be pushed over, but a digest always names the same image, so set `TRIAGE_DIGEST` to it in `.env` and the deploy file pulls exactly that image, for everyone who uses it.
 
 Pulling it needs Docker Hub credentials with access to that repository.

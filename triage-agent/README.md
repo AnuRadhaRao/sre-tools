@@ -104,7 +104,7 @@ The runtime image also:
 
 ```sh
 docker build -t triage-agent:dev \
-  --build-arg VERSION=0.1.0 --build-arg REVISION=$(git rev-parse --short HEAD) .
+  --build-arg VERSION=0.1.1 --build-arg REVISION=$(git rev-parse --short HEAD) .
 docker inspect -f '{{json .Config.Labels}}' triage-agent:dev
 ```
 
@@ -199,10 +199,10 @@ The image is never published to a public registry. It's kept in a private Docker
 The version lives in [`VERSION`](VERSION), so a release starts as a reviewed change to that file. [`scripts/release.sh`](scripts/release.sh) builds the image, tags it, and checks that its labels name the version and the git commit it was built from. It refuses a malformed version or uncommitted changes, so a label always points at real code. Without `--push` it's a dry run.
 
 ```sh
-scripts/release.sh            # build and tag anuradhaarao12/devopslearning:triage-agent-0.1.0
+scripts/release.sh            # build and tag anuradhaarao12/devopslearning:triage-agent-0.1.1
 docker login
 scripts/release.sh --push     # build, tag and push it
-docker image inspect anuradhaarao12/devopslearning:triage-agent-0.1.0 \
+docker image inspect anuradhaarao12/devopslearning:triage-agent-0.1.1 \
   --format '{{json .Config.Labels}}'
 ```
 
@@ -216,7 +216,7 @@ Pulling it needs Docker Hub credentials with access to that repository.
 
 ## Deploy a release
 
-[`compose.deploy.yaml`](compose.deploy.yaml) runs a released image from the registry with its Postgres store, and nothing else: no demo services and no build. The tag comes from `TRIAGE_VERSION` (default `0.1.0`), and each source stays off until its `*_URL` is set in `.env`.
+[`compose.deploy.yaml`](compose.deploy.yaml) runs a released image from the registry with its Postgres store, and nothing else: no demo services and no build. The tag comes from `TRIAGE_VERSION` (default `0.1.1`), and each source stays off until its `*_URL` is set in `.env`.
 
 ```sh
 docker login
